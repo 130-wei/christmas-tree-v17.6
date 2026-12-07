@@ -271,8 +271,8 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         function refreshHint() {
             const hint = document.getElementById('gesture-hint');
             if (!hint) return;
-            const modeName = STATE.mode === 'TREE' ? '聚合 (圣诞树)' : (STATE.mode === 'SCATTER' ? '散开 (星云)' : '抓取照片');
-            const tip = (typeof IS_MOBILE !== 'undefined' && IS_MOBILE) ? ' · 拖动旋转 / 双指缩放' : '';
+            const modeName = STATE.mode === 'TREE' ? '聚合 (圣诞树)' : (STATE.mode === 'SCATTER' ? '散开 (星云)' : '放大照片');
+            const tip = (typeof IS_MOBILE !== 'undefined' && IS_MOBILE) ? ' · 拖动旋转 / 双指缩放' : ' · 握拳聚合 / 张手散开 / 捏合放大';
             const cam = (typeof camHint === 'function') ? camHint() : '';
             const text = '状态: ' + modeName + tip + cam;
             if (hint.innerText !== text) hint.innerText = text;
@@ -286,14 +286,16 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
 
         window.triggerPhotoGrab=()=> { 
             let cp=null,md=Infinity; 
+            const handX=STATE.hand.detected?STATE.hand.x:0;
+            const handY=STATE.hand.detected?STATE.hand.y:0;
             STATE.focusType=Math.floor(Math.random()*4); 
             particleSystem.filter(p=>p.type==='PHOTO').forEach(p=>{ 
                 p.mesh.updateMatrixWorld(); 
                 const pos=new THREE.Vector3(); 
                 p.mesh.getWorldPosition(pos); 
                 const sp=pos.project(camera); 
-                const d=Math.hypot(sp.x,sp.y); 
-                if(sp.z<1 && d<CONFIG.interaction.grabRadius){
+                const d=Math.hypot(sp.x-handX,sp.y-handY); 
+                if(sp.z>-1 && sp.z<1){
                     if(d<md){md=d;cp=p.mesh;}
                 } 
             }); 
@@ -301,9 +303,9 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
             if(cp){
                 setMode('FOCUS'); 
                 STATE.focusTarget=cp; 
-            } else {
-                setMode('SCATTER');
-            }
+                return true;
+            } 
+            return false;
         };
         
         window.startRotate=(d)=> { if(d==='up')manualRotateState.x=-1; if(d==='down')manualRotateState.x=1; if(d==='left')manualRotateState.y=-1; if(d==='right')manualRotateState.y=1; };
@@ -546,7 +548,101 @@ window.addEventListener('keydown', (e) => {
         });
         function renderWebcamPreview(){const c=document.getElementById('webcam-canvas'),x=c.getContext('2d',{willReadFrequently:true});function d(){if(videoElement.readyState>=2)x.drawImage(videoElement,0,0,c.width,c.height);requestAnimationFrame(d)}d()}
         let lvt=-1,lastDetect=0;async function predictWebcam(){if(videoElement&&handLandmarker&&videoElement.readyState>=2&&videoElement.currentTime!==lvt){const now=performance.now();if(now-lastDetect>=(IS_MOBILE?70:33)){lastDetect=now;lvt=videoElement.currentTime;try{const r=handLandmarker.detectForVideo(videoElement,now);processGestures(r);refreshHint();document.getElementById('cam-status').classList.toggle('active',r.landmarks.length>0);}catch(e){console.warn(e);}}}requestAnimationFrame(predictWebcam);}
-        function processGestures(r){if(r.landmarks&&r.landmarks.length>0){STATE.hand.detected=true;const lm=r.landmarks[0];STATE.hand.x=(lm[9].x-0.5)*2;STATE.hand.y=(lm[9].y-0.5)*2;const thumb=lm[4],index=lm[8],wrist=lm[0],middle=lm[12];const pd=Math.hypot(thumb.x-index.x,thumb.y-index.y);const od=Math.hypot(middle.x-wrist.x,middle.y-wrist.y);if(STATE.mode==='FOCUS'){if(pd>0.1)setMode('SCATTER');return;}if(pd<0.05&&STATE.mode!=='FOCUS')triggerPhotoGrab();else if(od>0.4)setMode('SCATTER');else if(od<0.2)setMode('TREE');}else STATE.hand.detected=false;}
+        // === GESTURE_HELPERS_START ===
+        const GESTURE_TUNING = Object.freeze({
+            fistFingerRatio: 1.35,
+            fistAverageRatio: 1.45,
+            openFingerRatio: 1.60,
+            openAverageRatio: 1.60,
+            pinchStartRatio: 0.38,
+            pinchEndRatio: 0.58,
+            fistFrames: 2,
+            openFrames: 3,
+            pinchFrames: 2,
+            pinchReleaseFrames: 2
+        });
+
+        function analyzeHand(lm) {
+            if(!lm || lm.length<21) return null;
+            const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+            const palmScale=Math.max(distance(lm[0],lm[9]),0.0001);
+            const fingerTips=[8,12,16,20];
+            const extensions=fingerTips.map(i=>distance(lm[i],lm[0])/palmScale);
+            const average=extensions.reduce((a,b)=>a+b,0)/extensions.length;
+            const curled=extensions.filter(v=>v<GESTURE_TUNING.fistFingerRatio).length;
+            const extended=extensions.filter(v=>v>GESTURE_TUNING.openFingerRatio).length;
+            const pinchRatio=distance(lm[4],lm[8])/palmScale;
+            return {
+                fist: curled>=3 && average<GESTURE_TUNING.fistAverageRatio,
+                open: extended>=3 && average>GESTURE_TUNING.openAverageRatio,
+                pinch: pinchRatio<GESTURE_TUNING.pinchStartRatio,
+                pinchRatio,
+                extensions
+            };
+        }
+
+        function createGestureState() {
+            return {fistFrames:0,openFrames:0,pinchFrames:0,pinchReleaseFrames:0,pinchLatched:false};
+        }
+
+        function resetGestureState(g) {
+            g.fistFrames=0;
+            g.openFrames=0;
+            g.pinchFrames=0;
+            g.pinchReleaseFrames=0;
+            g.pinchLatched=false;
+        }
+
+        function advanceGesture(g,m) {
+            if(!m){resetGestureState(g);return null;}
+            if(m.pinchRatio>GESTURE_TUNING.pinchEndRatio){
+                g.pinchReleaseFrames++;
+                if(g.pinchReleaseFrames>=GESTURE_TUNING.pinchReleaseFrames)g.pinchLatched=false;
+            }else g.pinchReleaseFrames=0;
+
+            // A closed fist often touches thumb and index. It must win over pinch.
+            if(m.fist){
+                g.fistFrames++;
+                g.openFrames=0;
+                g.pinchFrames=0;
+                if(g.fistFrames===GESTURE_TUNING.fistFrames){g.pinchLatched=false;return 'TREE';}
+                return null;
+            }
+            g.fistFrames=0;
+
+            if(m.pinch){
+                g.pinchFrames++;
+                g.openFrames=0;
+                if(g.pinchFrames>=GESTURE_TUNING.pinchFrames && !g.pinchLatched){
+                    g.pinchLatched=true;
+                    return 'PINCH';
+                }
+                return null;
+            }
+            g.pinchFrames=0;
+
+            if(m.open){
+                g.openFrames++;
+                if(g.openFrames===GESTURE_TUNING.openFrames){g.pinchLatched=false;return 'SCATTER';}
+            }else g.openFrames=0;
+            return null;
+        }
+        // === GESTURE_HELPERS_END ===
+
+        const gestureState=createGestureState();
+        function processGestures(r){
+            const lm=r.landmarks&&r.landmarks[0];
+            const metrics=analyzeHand(lm);
+            if(!metrics){STATE.hand.detected=false;advanceGesture(gestureState,null);return;}
+            STATE.hand.detected=true;
+            const anchor=metrics.pinch?{x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2}:lm[9];
+            STATE.hand.x=(anchor.x-0.5)*2;
+            STATE.hand.y=(anchor.y-0.5)*2;
+            const command=advanceGesture(gestureState,metrics);
+            if(command==='TREE' && STATE.mode!=='TREE')setMode('TREE');
+            else if(command==='SCATTER' && STATE.mode!=='SCATTER')setMode('SCATTER');
+            else if(command==='PINCH' && STATE.mode!=='FOCUS')triggerPhotoGrab();
+        }
 
         window.setupEvents=()=>{
             window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);composer.setSize(window.innerWidth,window.innerHeight)});
