@@ -497,7 +497,16 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
             setCyberRibbonProgress(cyberIntro.ribbon);
         }
         window.finishCyberIntro=finishCyberIntro;
-        function loadTextConfig() { const s=JSON.parse(localStorage.getItem('v16_text_config')); if(s){ document.getElementById('input-line1').value=s.line1||""; document.getElementById('input-line2').value=s.line2||""; document.getElementById('font-select').value=s.fontKey||"cyber"; document.getElementById('slider-fontsize').value=s.size||100; document.getElementById('color-picker').value=s.color||"#ffd5ea"; applyTextConfig(s.fontKey,s.line1,s.line2,s.size,s.color); } else { const d=getCyberTextDefaults();document.getElementById('input-line1').value=d.line1;document.getElementById('input-line2').value=d.line2;document.getElementById('font-select').value='cyber';document.getElementById('color-picker').value='#ffd5ea';applyTextConfig("cyber",d.line1,d.line2,100,"#ffd5ea"); } }
+        function loadTextConfig() {
+            const s=JSON.parse(localStorage.getItem('v16_text_config')),d=getCyberTextDefaults();
+            const legacyDefault=s&&s.line1==='把回忆，'&&s.line2==='藏进一树星光。'&&(s.fontKey||'style1')==='style1'&&Number(s.size||100)===100;
+            if(s&&!legacyDefault){
+                document.getElementById('input-line1').value=s.line1||"";document.getElementById('input-line2').value=s.line2||"";document.getElementById('font-select').value=s.fontKey||"cyber";document.getElementById('slider-fontsize').value=s.size||100;document.getElementById('color-picker').value=s.color||"#ffd5ea";applyTextConfig(s.fontKey,s.line1,s.line2,s.size,s.color);
+            }else{
+                if(legacyDefault)localStorage.removeItem('v16_text_config');
+                document.getElementById('input-line1').value=d.line1;document.getElementById('input-line2').value=d.line2;document.getElementById('font-select').value='cyber';document.getElementById('color-picker').value='#ffd5ea';applyTextConfig("cyber",d.line1,d.line2,100,"#ffd5ea");
+            }
+        }
         window.updateTextConfig=()=> { const k=document.getElementById('font-select').value, l1=document.getElementById('input-line1').value, l2=document.getElementById('input-line2').value, s=document.getElementById('slider-fontsize').value, c=document.getElementById('color-picker').value; localStorage.setItem('v16_text_config',JSON.stringify({fontKey:k,line1:l1,line2:l2,size:s,color:c})); applyTextConfig(k,l1,l2,s,c); };
         function applyTextConfig(k,l1,l2,s,c) {
             const st=FONT_STYLES[k]||FONT_STYLES['style1'],t1=document.getElementById('display-line1'),t2=document.getElementById('display-line2'),ct=document.getElementById('title-container'),size=Number(s)||100;
@@ -800,7 +809,7 @@ window.addEventListener('keydown', (e) => {
             createParticleBatch(CONFIG.particles.count,false);createTreeDecor();if(photoMeshGroup.parent!==mainGroup)mainGroup.add(photoMeshGroup);
         }
         function createDust(){createParticleBatch(CONFIG.particles.dustCount,true);}
-        function createDefaultPhotos(){const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');x.fillStyle='#050505';x.fillRect(0,0,512,512);x.strokeStyle='#eebb66';x.lineWidth=15;x.strokeRect(20,20,472,472);x.font='500 60px Times New Roman';x.fillStyle='#eebb66';x.textAlign='center';x.fillText("JOYEUX",256,230);x.fillText("NOEL",256,300);createPhotoTexture(c.toDataURL(),'default');}
+        function createDefaultPhotos(){const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');x.fillStyle='#050505';x.fillRect(0,0,512,512);x.strokeStyle='#ffb4d6';x.lineWidth=15;x.strokeRect(20,20,472,472);x.font='500 60px Times New Roman';x.fillStyle='#ffb4d6';x.textAlign='center';x.fillText("JOYEUX",256,230);x.fillText("NOEL",256,300);createPhotoTexture(c.toDataURL(),'default');}
         function createPhotoTexture(b,id){
             const img=new Image();
             img.decoding='async';
