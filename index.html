@@ -499,7 +499,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         window.finishCyberIntro=finishCyberIntro;
         function loadTextConfig() {
             const s=JSON.parse(localStorage.getItem('v16_text_config')),d=getCyberTextDefaults();
-            const legacyDefault=s&&s.line1==='把回忆，'&&s.line2==='藏进一树星光。'&&(s.fontKey||'style1')==='style1'&&Number(s.size||100)===100;
+            const legacyDefault=s&&s.line1==='把回忆，'&&s.line2==='藏进一树星光。'&&(s.fontKey||'style1')==='style1';
             if(s&&!legacyDefault){
                 document.getElementById('input-line1').value=s.line1||"";document.getElementById('input-line2').value=s.line2||"";document.getElementById('font-select').value=s.fontKey||"cyber";document.getElementById('slider-fontsize').value=s.size||100;document.getElementById('color-picker').value=s.color||"#ffd5ea";applyTextConfig(s.fontKey,s.line1,s.line2,s.size,s.color);
             }else{
