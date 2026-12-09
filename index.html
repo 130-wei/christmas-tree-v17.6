@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.7.2 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.7.3 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
         #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
         
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Great+Vibes&family=Monoton&family=Abril+Fatface&family=Ma+Shan+Zheng&display=swap');
@@ -445,7 +445,7 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
                 setTimeout(() => applyTextConfig(EXPORTED_DATA.text.fontKey, EXPORTED_DATA.text.line1, EXPORTED_DATA.text.line2, EXPORTED_DATA.text.size, EXPORTED_DATA.text.color), 100);
             }
 
-            setupRefinedUI(); initThree(); setupEnvironment(); setupLights(); createTextures(); createParticles(); createDust(); createSnow(); createDefaultPhotos(); setupPostProcessing(); setupEvents(); animate();
+            setupRefinedUI(); initThree(); setupEnvironment(); setupLights(); createTextures(); initLightPaint(); createParticles(); createDust(); createSnow(); createDefaultPhotos(); setupPostProcessing(); setupEvents(); animate();
             
             const loader = document.getElementById('loader');
             if(loader) { loader.style.opacity = 0; setTimeout(() => loader.remove(), 500); }
@@ -1337,6 +1337,181 @@ window.addEventListener('keydown', (e) => {
         const gestureState=createGestureState();
         window.__treeDebug = { analyzeHand, processGestures, GESTURE_TUNING, STATE, gestureState, heartMoveTarget, HandLandmarker, FilesetResolver,
             get modelState(){ return MODEL_STATE; }, get modelError(){ return MODEL_ERROR; }, get modelBytes(){ return handModelBytes; } };
+
+        // === LIGHT_PAINT_START ===
+        // v17.7.3: 主画面光绘 —— 21 个手部关节投到镜头前的世界平面：
+        // 指尖拖出渐隐光轨，指骨串成发光珠链；比耶时食指/中指亮成金色 V。
+        const LIGHT_PAINT = {
+            depth: 11, life: 1.25, max: 48, group: null, traces: [],
+            joints: null, bones: null, beads: null, lastSeen: 0, palm: 1.2,
+            victory: false, ext: [0.8, 0.8, 0.8, 0.8]
+        };
+        const PAINT_BONES = [
+            [1,2,0,-1],[2,3,0,-1],[3,4,0,-1],
+            [5,6,1,0],[6,7,1,0],[7,8,1,0],
+            [9,10,1,1],[10,11,1,1],[11,12,1,1],
+            [13,14,0,2],[14,15,0,2],[15,16,0,2],
+            [17,18,0,3],[18,19,0,3],[19,20,0,3],
+            [8,12,2,-1]
+        ];
+        const PAINT_BEADS = 4;
+        const PAINT_TIPS = [4,8,12,16,20];
+        const paintVec = new THREE.Vector3();
+        const paintWorld = new THREE.Vector3();
+
+        function paintLandmark(lm, out) {
+            paintVec.set(1 - 2 * lm.x, 1 - 2 * lm.y, 0.5).unproject(camera).sub(camera.position).normalize();
+            return out.copy(camera.position).addScaledVector(paintVec, LIGHT_PAINT.depth);
+        }
+
+        function paintColor(kind, lit, victory) {
+            let r, g, b;
+            if (kind === 2) { r = victory ? 1 : 0; g = victory ? 0.9 : 0; b = victory ? 0.45 : 0; }
+            else if (kind === 1) { r = victory ? 1 : 0.9; g = victory ? 0.72 : 0.45; b = victory ? 0.3 : 0.62; }
+            else { r = 0.64; g = 0.3; b = 0.46; }
+            return [r * lit, g * lit, b * lit];
+        }
+
+        function initLightPaint() {
+            if (LIGHT_PAINT.group) return;
+            const group = new THREE.Group();
+            for (const tip of PAINT_TIPS) {
+                const geo = new THREE.BufferGeometry();
+                geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LIGHT_PAINT.max * 3), 3).setUsage(THREE.DynamicDrawUsage));
+                geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(LIGHT_PAINT.max * 3), 3).setUsage(THREE.DynamicDrawUsage));
+                geo.setDrawRange(0, 0);
+                const line = new THREE.Line(geo, new THREE.LineBasicMaterial({vertexColors: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false}));
+                const dots = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.3, map: glowTexture, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: true, toneMapped: false}));
+                line.frustumCulled = dots.frustumCulled = false;
+                line.renderOrder = 901; dots.renderOrder = 901;
+                const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTexture, color: 0xffd6e6, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false}));
+                halo.renderOrder = 902; halo.visible = false;
+                group.add(line, dots, halo);
+                LIGHT_PAINT.traces.push({tip, geo, line, dots, halo, pts: []});
+            }
+            const bGeo = new THREE.BufferGeometry();
+            bGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PAINT_BONES.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
+            bGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PAINT_BONES.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
+            const bones = new THREE.LineSegments(bGeo, new THREE.LineBasicMaterial({vertexColors: true, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false}));
+            bones.frustumCulled = false; bones.renderOrder = 901; bones.visible = false;
+            group.add(bones);
+            const dGeo = new THREE.BufferGeometry();
+            dGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PAINT_BONES.length * PAINT_BEADS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+            dGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(PAINT_BONES.length * PAINT_BEADS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+            const beads = new THREE.Points(dGeo, new THREE.PointsMaterial({size: 0.12, map: glowTexture, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: true, toneMapped: false}));
+            beads.frustumCulled = false; beads.renderOrder = 902; beads.visible = false;
+            group.add(beads);
+            const jGeo = new THREE.BufferGeometry();
+            jGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+            jGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(21 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+            const joints = new THREE.Points(jGeo, new THREE.PointsMaterial({size: 0.24, map: glowTexture, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, sizeAttenuation: true, toneMapped: false}));
+            joints.frustumCulled = false; joints.renderOrder = 902; joints.visible = false;
+            group.add(joints);
+            scene.add(group);
+            LIGHT_PAINT.group = group;
+            LIGHT_PAINT.bones = bones;
+            LIGHT_PAINT.beads = beads;
+            LIGHT_PAINT.joints = joints;
+            window.LIGHT_PAINT = LIGHT_PAINT;
+        }
+
+        function paintHand(lm, m) {
+            const P = LIGHT_PAINT;
+            if (!P.group) return;
+            if (!lm) { P.lastSeen = 0; return; }
+            const now = performance.now();
+            P.lastSeen = now;
+            P.victory = !!(m && m.victory);
+            if (m && m.extension) P.ext = m.extension;
+            const span = Math.hypot((lm[5].x - lm[17].x) * 2, (lm[5].y - lm[17].y) * 2);
+            P.palm = Math.max(0.5, span * P.depth * Math.tan(camera.fov * Math.PI / 360));
+            const jp = P.joints.geometry.attributes.position.array;
+            for (let i = 0; i < 21; i++) {
+                paintLandmark(lm[i], paintWorld);
+                jp[i * 3] = paintWorld.x; jp[i * 3 + 1] = paintWorld.y; jp[i * 3 + 2] = paintWorld.z;
+            }
+            P.joints.geometry.attributes.position.needsUpdate = true;
+            for (const tr of P.traces) {
+                paintLandmark(lm[tr.tip], paintWorld);
+                const last = tr.pts[tr.pts.length - 1];
+                if (!last || last.p.distanceToSquared(paintWorld) > 0.004) {
+                    tr.pts.push({p: paintWorld.clone(), t: now});
+                    if (tr.pts.length > P.max) tr.pts.shift();
+                }
+            }
+        }
+
+        function updateLightPaintFrame() {
+            const P = LIGHT_PAINT;
+            if (!P.group) return;
+            const now = performance.now();
+            const active = now - P.lastSeen < 160;
+            const lifeMs = P.life * 1000;
+            for (const tr of P.traces) {
+                while (tr.pts.length && now - tr.pts[0].t > lifeMs) tr.pts.shift();
+                const n = tr.pts.length;
+                const pos = tr.geo.attributes.position.array;
+                const col = tr.geo.attributes.color.array;
+                for (let i = 0; i < n; i++) {
+                    const it = tr.pts[i];
+                    const f = Math.pow(Math.max(0, 1 - (now - it.t) / lifeMs), 1.6);
+                    pos[i * 3] = it.p.x; pos[i * 3 + 1] = it.p.y; pos[i * 3 + 2] = it.p.z;
+                    col[i * 3] = f; col[i * 3 + 1] = 0.62 * f; col[i * 3 + 2] = 0.8 * f;
+                }
+                tr.geo.setDrawRange(0, n);
+                tr.geo.attributes.position.needsUpdate = true;
+                tr.geo.attributes.color.needsUpdate = true;
+                tr.dots.material.size = Math.max(0.04, P.palm * 0.07);
+                const head = tr.pts[n - 1];
+                tr.halo.visible = active && !!head;
+                if (head) {
+                    tr.halo.position.copy(head.p);
+                    const s = P.palm * 0.26;
+                    tr.halo.scale.set(s, s, 1);
+                }
+            }
+            P.bones.visible = P.beads.visible = P.joints.visible = active;
+            if (!active) return;
+            const src = P.joints.geometry.attributes.position.array;
+            const bp = P.bones.geometry.attributes.position.array;
+            const bc = P.bones.geometry.attributes.color.array;
+            const dp = P.beads.geometry.attributes.position.array;
+            const dc = P.beads.geometry.attributes.color.array;
+            for (let b = 0; b < PAINT_BONES.length; b++) {
+                const a = PAINT_BONES[b][0], c = PAINT_BONES[b][1], kind = PAINT_BONES[b][2], fi = PAINT_BONES[b][3];
+                const ax = src[a * 3], ay = src[a * 3 + 1], az = src[a * 3 + 2];
+                const cx = src[c * 3], cy = src[c * 3 + 1], cz = src[c * 3 + 2];
+                const lit = fi >= 0 ? 0.25 + 0.75 * Math.min(1, Math.max(0, P.ext[fi] || 0)) : (P.victory ? 1 : 0.55);
+                const rgb = paintColor(kind, lit, P.victory);
+                bp[b * 6] = ax; bp[b * 6 + 1] = ay; bp[b * 6 + 2] = az;
+                bp[b * 6 + 3] = cx; bp[b * 6 + 4] = cy; bp[b * 6 + 5] = cz;
+                for (let k = 0; k < 2; k++) {
+                    bc[b * 6 + k * 3] = rgb[0]; bc[b * 6 + k * 3 + 1] = rgb[1]; bc[b * 6 + k * 3 + 2] = rgb[2];
+                }
+                for (let j = 1; j <= PAINT_BEADS; j++) {
+                    const t = j / (PAINT_BEADS + 1);
+                    const idx = (b * PAINT_BEADS + (j - 1)) * 3;
+                    dp[idx] = ax + (cx - ax) * t; dp[idx + 1] = ay + (cy - ay) * t; dp[idx + 2] = az + (cz - az) * t;
+                    dc[idx] = rgb[0]; dc[idx + 1] = rgb[1]; dc[idx + 2] = rgb[2];
+                }
+            }
+            P.bones.geometry.attributes.position.needsUpdate = true;
+            P.bones.geometry.attributes.color.needsUpdate = true;
+            P.beads.geometry.attributes.position.needsUpdate = true;
+            P.beads.geometry.attributes.color.needsUpdate = true;
+            const jc = P.joints.geometry.attributes.color.array;
+            for (let i = 0; i < 21; i++) {
+                const tipish = (i === 4 || i === 8 || i === 12 || i === 16 || i === 20) ? 1 : 0.7;
+                jc[i * 3] = tipish;
+                jc[i * 3 + 1] = (P.victory ? 0.74 : 0.5) * tipish;
+                jc[i * 3 + 2] = (P.victory ? 0.36 : 0.66) * tipish;
+            }
+            P.joints.geometry.attributes.color.needsUpdate = true;
+            P.joints.material.size = Math.max(0.05, P.palm * (P.victory ? 0.1 : 0.09));
+            P.beads.material.size = Math.max(0.03, P.palm * 0.055);
+        }
+        // === LIGHT_PAINT_END ===
+
         // v17.7: 找到离手最近的照片泡泡（与原有 triggerPhotoGrab 同一套匹配逻辑）
         function findPhotoNearHand(){
             let cp=null,md=Infinity;
@@ -1399,7 +1574,7 @@ window.addEventListener('keydown', (e) => {
                 const lostCommand=advanceGesture(gestureState,null,null);
                 if(lostCommand==='HANDS_LOST'){
                     STATE.hand.detected=false;STATE.hand2.detected=false;STATE.hand2.span=0;STATE.hand2.pinchSpan=0;
-                    STATE.hand.smoothInit=false;endDrag(false);
+                    STATE.hand.smoothInit=false;endDrag(false);paintHand(null);
                 }
                 return;
             }
@@ -1458,6 +1633,7 @@ window.addEventListener('keydown', (e) => {
                     STATE.hand2.span=span;
                 }
             }else{STATE.hand2.span=0;STATE.hand2.pinchSpan=0;}
+            paintHand(primary,pm);
         }
 
         window.setupEvents=()=>{
@@ -1541,6 +1717,7 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             if(treeGift){treeGift.visible=treeBlend>.01;treeGift.scale.setScalar(1.05*treeBlend);}
             particleSystem.forEach(p=>p.update(dt,STATE.mode,STATE.focusTarget));
             particleBatches.forEach(batch=>{batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.material.opacity=batch.baseOpacity*(batch.isDust?cyberIntro.dust:1);});
+            updateLightPaintFrame();
             composer.render();
         }
         // ================= 移动端运行时 (v17.6.5-m) =================
