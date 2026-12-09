@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>手势说明书 · Grand Luxury Tree v17.7.1</title>
+<title>手势说明书 · Grand Luxury Tree v17.7.2</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -62,7 +62,7 @@
   <header>
     <div class="tree-icon">🎄</div>
     <h1>手势说明书</h1>
-    <div class="sub">GRAND LUXURY TREE v17.7.1 · 手势交互圣诞树</div>
+    <div class="sub">GRAND LUXURY TREE v17.7.2 · 手势交互圣诞树</div>
     <a class="link" href="https://130-wei.github.io/christmas-tree-v17.6/" target="_blank">▶ 打开圣诞树 https://130-wei.github.io/christmas-tree-v17.6/</a>
   </header>
 
@@ -72,7 +72,7 @@
       <div class="emo">✊</div>
       <h3>握拳 · 聚合</h3>
       <div class="tag">圣诞树</div>
-      <p>对着摄像头<b>握紧拳头</b>，所有粒子聚拢，变回一棵完整的粉色圣诞树。无论在爱心、星河还是照片状态，握拳都会返回。</p>
+      <p>对着摄像头<b>握紧拳头</b>，所有粒子聚拢，变回一棵完整的粉色圣诞树。无论在爱心、星河还是照片状态，握拳都会返回。v17.7.2 用「关节角度 + 指尖距离」双重判断，手背朝镜头、斜着握也能认出来。</p>
     </div>
     <div class="card">
       <div class="emo">🖐️</div>
@@ -106,6 +106,15 @@
     </div>
   </div>
 
+  <h2>识 别 不 准 ？</h2>
+  <div class="tips">
+    · 先看摄像头小窗左上角的<b>手势徽标</b>：它会实时显示系统认成了什么（握拳 / 张手 / 比耶 / 捏合 / 未检测到手）。<br>
+    · 徽标显示<b>「未检测到手」</b>：把手抬到胸前、整只手（含手腕）进入画面，离镜头 20–30 厘米。<br>
+    · 徽标已经是<b>「握拳」但树没合拢</b>：多半是网络旧版本，请用本页顶部链接重新打开 v17.7.2（手势模型已内置，不再依赖 Google 服务器）。<br>
+    · 手机上没有自动出现摄像头画面：点画面中间的<b>「✋ 开启手势识别」</b>按钮，并在弹窗里允许摄像头。<br>
+    · 还是不行：点摄像头小窗左上角的<b>「重试」</b>，或刷新页面；桌面端也可以直接用键盘空格 / Z / C / V 切换。
+  </div>
+
   <h2>键 盘 / 按 钮</h2>
   <table>
     <tr><th>按键</th><th>效果</th><th>按键</th><th>效果</th></tr>
@@ -119,7 +128,8 @@
   <h2>小 贴 士</h2>
   <div class="tips">
     · 第一次打开请<b>允许摄像头权限</b>，手离镜头 <b>20–30 厘米</b>、稍微倾斜，光线充足时识别最稳<br>
-    · 每个手势<b>保持约 0.1–0.2 秒</b>就会触发；偶尔漏识别一两帧不会中断，误触了握拳一下就能收回圣诞树<br>
+    · 每个手势<b>保持约 0.1–0.2 秒</b>就会触发；v17.7.2 连续 2 帧握拳即生效，偶尔漏识别一两帧不会中断，误触了握拳一下就能收回圣诞树<br>
+    · 手势模型已<b>内置在网页里</b>，打开时不需要访问 Google，手机流量 / 国内网络也能用；只有加载 Three.js 和字体需要联网<br>
     · 手机上直接点<b>底部按钮</b>切换形态，单指拖动旋转、双指捏合缩放<br>
     · 点右侧「回忆相册」可以<b>放入你们的照片</b>，照片会挂在树上、飘在星河里，等着被抓取
   </div>
