@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>手势说明书 · Grand Luxury Tree v17.7.3</title>
+<title>手势说明书 · Grand Luxury Tree v17.7.4</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -34,6 +34,11 @@
   }
   h2::before, h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(217,178,95,.4), transparent); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .lead {
+    margin: 0 auto 22px; max-width: 680px; text-align: center; font-size: 13px;
+    line-height: 1.9; color: #cbb0c2;
+  }
+  .lead b { color: #ffe6b0; }
   .card {
     border: 1px solid rgba(255,159,201,.22); border-radius: 14px;
     background: linear-gradient(160deg, rgba(46,14,34,.55), rgba(16,6,16,.75));
@@ -62,47 +67,55 @@
   <header>
     <div class="tree-icon">🎄</div>
     <h1>手势说明书</h1>
-    <div class="sub">GRAND LUXURY TREE v17.7.3 · 手势交互圣诞树</div>
+    <div class="sub">GRAND LUXURY TREE v17.7.4 · 手势交互圣诞树</div>
     <a class="link" href="https://130-wei.github.io/christmas-tree-v17.6/" target="_blank">▶ 打开圣诞树 https://130-wei.github.io/christmas-tree-v17.6/</a>
   </header>
+
+  <p class="lead">新规则：手势<strong>识别一次后就会锁定当前形态</strong>。手离开镜头、张手或轻微握拳都不会再改变画面；只有<b>竖大拇指</b>才能退出锁定，然后选择下一个指令。</p>
 
   <h2>手 势 操 作</h2>
   <div class="grid">
     <div class="card">
+      <div class="emo">👍</div>
+      <h3>竖大拇指 · 退出锁定</h3>
+      <div class="tag">解锁</div>
+      <p>四指收回，<b>大拇指竖直向上</b>，保持约 0.3–0.5 秒。状态栏出现“已退出”后，当前画面会保持不动；这时再给握拳、张手、比耶或双手张开，才会进入下一个形态。</p>
+    </div>
+    <div class="card">
       <div class="emo">✊</div>
       <h3>握拳 · 聚合</h3>
       <div class="tag">圣诞树</div>
-      <p>对着摄像头<b>握紧拳头</b>，所有粒子聚拢，变回一棵完整的粉色圣诞树。无论在爱心、星河还是照片状态，握拳都会返回。v17.7.2 用「关节角度 + 指尖距离」双重判断，手背朝镜头、斜着握也能认出来。</p>
+      <p>对着摄像头<b>握紧拳头</b>，所有粒子聚拢，变回一棵完整的粉色圣诞树，并锁定在这个形态。握拳不再负责退出；需要切换时先竖大拇指。</p>
     </div>
     <div class="card">
       <div class="emo">🖐️</div>
       <h3>单手张开 · 散开</h3>
       <div class="tag">星云</div>
-      <p><b>张开手掌</b>，树散落成一片星云，照片变成漂浮的泡泡。手移到<b>画面左右/上下边缘</b>可以推着场景旋转。</p>
+      <p><b>张开手掌</b>，树散落成一片星云，照片变成漂浮的泡泡，并锁定为星云。手移到<b>画面左右/上下边缘</b>可以继续旋转场景；手离开镜头也不会恢复成圣诞树。</p>
     </div>
     <div class="card">
       <div class="emo">✌️</div>
       <h3>比耶 · 心愿</h3>
       <div class="tag">爱心</div>
-      <p><b>伸出食指和中指比个"耶"</b>，粒子汇成一颗跳动的 3D 立体爱心。进入后<b>张开手并移动</b>，爱心会跟着手平移；握拳退出。</p>
+      <p><b>伸出食指和中指比个"耶"</b>，粒子汇成一颗跳动的 3D 立体爱心并锁定。进入后<b>张开手并移动</b>，爱心会跟着手平移；想换形态先竖大拇指。</p>
     </div>
     <div class="card">
       <div class="emo">👐</div>
       <h3>双手张开 · 星河</h3>
       <div class="tag">漫游</div>
-      <p><b>两只手同时张开</b>，画面炸成浩瀚星海。此时<b>双手拉开 = 镜头推近</b>，<b>收拢 = 拉远</b>；也可以<b>双手捏合后改变两只手的距离</b>，或用鼠标滚轮自由缩放。握拳退出。</p>
+      <p><b>两只手同时张开</b>，画面炸成浩瀚星海并锁定。此时<b>双手拉开 = 镜头推近</b>，<b>收拢 = 拉远</b>；双手暂时离开摄像头也保持当前星河和缩放，重新入镜可继续调节。想换形态先竖大拇指。</p>
     </div>
     <div class="card">
       <div class="emo">🤏</div>
       <h3>捏合 · 抓取照片</h3>
       <div class="tag">抓取</div>
-      <p><b>拇指食指捏合</b>，离手最近的照片泡泡就被"抓"在手里，<b>拖着走不松手</b>可以随意移动它；摄像头短暂丢失一两帧也不会立刻松开。</p>
+      <p>先<b>竖大拇指退出形态锁定</b>，再<b>拇指食指捏合</b>。离手最近的照片泡泡会被"抓"在手里，<b>拖着走不松手</b>可以随意移动它；摄像头短暂丢失一两帧也不会立刻松开。</p>
     </div>
     <div class="card">
       <div class="emo">🖼️</div>
       <h3>快速捏放 · 打开相框</h3>
       <div class="tag">回忆</div>
-      <p>抓住泡泡后<b>快速松开</b>，照片展开成带蝴蝶结的金色大相框；拖着玩一会儿再松手，则是把它放回星云中。</p>
+      <p>未锁定时抓住泡泡后<b>快速松开</b>，照片展开成带蝴蝶结的金色大相框；拖着玩一会儿再松手，则是把它放回星云中。</p>
     </div>
   </div>
 
@@ -130,9 +143,9 @@
 
   <h2>识 别 不 准 ？</h2>
   <div class="tips">
-    · 先看摄像头小窗左上角的<b>手势徽标</b>：它会实时显示系统认成了什么（握拳 / 张手 / 比耶 / 捏合 / 未检测到手）。<br>
+    · 先看摄像头小窗左上角的<b>手势徽标</b>：有 🔒 表示当前形态已锁定。徽标会显示握拳 / 张手 / 比耶 / 竖大拇指 / 捏合。底部的“状态”行也会显示锁定状态。<br>
     · 徽标显示<b>「未检测到手」</b>：把手抬到胸前、整只手（含手腕）进入画面，离镜头 20–30 厘米。<br>
-    · 徽标已经是<b>「握拳」但树没合拢</b>：多半是网络旧版本，请用本页顶部链接重新打开 v17.7.2（手势模型已内置，不再依赖 Google 服务器）。<br>
+    · 想换形态但手势没反应：这是正常的锁定保护。先<b>竖大拇指</b>解锁，底部提示“已退出”后再做下一个手势。<br>
     · 手机上没有自动出现摄像头画面：点画面中间的<b>「✋ 开启手势识别」</b>按钮，并在弹窗里允许摄像头。<br>
     · 还是不行：点摄像头小窗左上角的<b>「重试」</b>，或刷新页面；桌面端也可以直接用键盘空格 / Z / C / V 切换。
   </div>
@@ -150,7 +163,8 @@
   <h2>小 贴 士</h2>
   <div class="tips">
     · 第一次打开请<b>允许摄像头权限</b>，手离镜头 <b>20–30 厘米</b>、稍微倾斜，光线充足时识别最稳<br>
-    · 每个手势<b>保持约 0.1–0.2 秒</b>就会触发；v17.7.2 连续 2 帧握拳即生效，偶尔漏识别一两帧不会中断，误触了握拳一下就能收回圣诞树<br>
+    · 每个形态手势<b>保持约 0.2–0.4 秒</b>才会触发；识别成功后立即锁定，后续张手、握拳或短暂离开镜头都不会覆盖当前画面<br>
+    · <b>竖大拇指</b>是唯一退出手势，需要四指收回、拇指明显竖起，保持约 0.3–0.5 秒；退出后画面保持原样，再给下一个手势<br>
     · 手势模型已<b>内置在网页里</b>，打开时不需要访问 Google，手机流量 / 国内网络也能用；只有加载 Three.js 和字体需要联网<br>
     · 光绘是<b>叠加在 3D 画面上的</b>，不遮挡按钮；如果只想安静看树，把手放下即可，光轨会自动消失<br>
     · 手机上直接点<b>底部按钮</b>切换形态，单指拖动旋转、双指捏合缩放<br>
