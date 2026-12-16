@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg==">
-<title>手势说明书 · Grand Luxury Tree v17.7.6</title>
+<title>手势说明书 · Grand Luxury Tree v17.7.7</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -68,11 +68,12 @@
   <header>
     <div class="tree-icon">🎄</div>
     <h1>手势说明书</h1>
-    <div class="sub">GRAND LUXURY TREE v17.7.6 · 手势交互圣诞树</div>
+    <div class="sub">GRAND LUXURY TREE v17.7.7 · 手势交互圣诞树</div>
     <a class="link" href="https://130-wei.github.io/christmas-tree-v17.6/" target="_blank">▶ 打开圣诞树 https://130-wei.github.io/christmas-tree-v17.6/</a>
   </header>
 
-  <p class="lead"><strong>v17.7.6 新规则：</strong><b>捏合抓照片只在星河形态生效</b>——先双手张开进入星河，再用<strong>单手捏合</strong>抓照片；双手同时捏合仍只负责缩放镜头。进入星河或放大相框后，<b>食指左右滑动</b>即可换照片：<strong>左滑下一张，右滑上一张</strong>。其他形态不会误抓照片。</p>
+  <p class="lead"><strong>v17.7.7 修复：</strong>手势组件、手部模型和识别引擎改为<b>多源加速 + 超时自动切换</b>，并显示下载与预载进度。首次打开请等到状态栏出现<b>“摄像头已连接 · 手势就绪”</b>后再做手势；成功后再次打开会走缓存，通常秒开。</p>
+  <p class="lead"><strong>v17.7.6 规则：</strong><b>捏合抓照片只在星河形态生效</b>——先双手张开进入星河，再用<strong>单手捏合</strong>抓照片；双手同时捏合仍只负责缩放镜头。进入星河或放大相框后，<b>食指左右滑动</b>即可换照片：<strong>左滑下一张，右滑上一张</strong>。其他形态不会误抓照片。</p>
 
   <h2>手 势 操 作</h2>
   <div class="grid">
@@ -176,7 +177,7 @@
     · 每个形态手势<b>保持约 0.2–0.4 秒</b>才会触发；触发后立即锁定。之后手离开镜头、张手或轻微握拳都不会覆盖当前画面<br>
     · 切换形态<b>不需要竖大拇指</b>：直接保持下一个形态的手势约 <b>0.9 秒</b>（不到 1 秒）即可，徽标与状态栏会显示进度；切换成功后提示“已切换到……”<br>
     · <b>爱心和星河都能放大缩小</b>：电脑用鼠标滚轮或键盘 + −，手机在画面上双指捏合；接通摄像头后，还可以双手都捏合再拉开 / 收拢来缩放爱心与推拉星河镜头<br>
-    · <b>加载更快、更省流量</b>：页面本身约 150KB，Three.js、字体、手势模型与 WASM 全部放在本站同源按需加载，不再请求 Google Fonts、jsDelivr、unpkg 等外部 CDN；桌面端首屏出现后才在后台加载识别组件，手机端只有点「✋ 开启手势识别」时才下载（首次约 17MB，之后走浏览器缓存）<br>
+    · <b>加载更快、更省流量</b>：页面本身约 150KB；手势组件、模型与 WASM 优先从更快的 jsDelivr 加载，本站、Gcore、unpkg 作为自动回退源，任一源卡住会自动切换。桌面端首屏出现后才在后台加载识别组件，手机端只有点「✋ 开启手势识别」时才下载（首次约 17MB，之后走浏览器缓存）<br>
     · 中文标题字体已做<b>默认祝福语子集化</b>（约 39KB）；如果把祝福语改成子集之外的字，会自动回退到系统楷体，不影响显示<br>
     · 光绘是<b>叠加在 3D 画面上的</b>，不遮挡按钮；如果只想安静看树，把手放下即可，光轨会自动消失<br>
     · 手机上可以直接点<b>底部按钮</b>切换形态，单指拖动旋转、双指捏合缩放（爱心 / 星河）<br>
