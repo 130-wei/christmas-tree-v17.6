@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.7.5 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.7.6 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
         #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
         
         /* v17.7.5: 字体改为本地自托管（vendor/fonts），不再请求 Google Fonts —— 国内网络下不会再被卡住 */
@@ -443,6 +443,13 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
             const current=photos.findIndex(p=>p.mesh===STATE.focusTarget);
             return focusPhotoById(photos[(current+1)%photos.length].photoId);
         };
+        window.focusPrevPhoto=()=>{
+            const photos=particleSystem.filter(p=>p.type==='PHOTO');
+            if(!photos.length)return false;
+            const current=photos.findIndex(p=>p.mesh===STATE.focusTarget);
+            const prev=current<0?photos.length-1:(current-1+photos.length)%photos.length;
+            return focusPhotoById(photos[prev].photoId);
+        };
 
         async function init() {
             if (EXPORTED_DATA) {
@@ -581,13 +588,19 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
                     tip = compact ? (' · 🔒 保持' + poseNames[holding] + ' ' + pct + '% → ' + shortNames[holding])
                                   : (' · 🔒 保持「' + poseNames[holding] + '」' + pct + '%（再保持 ' + remain.toFixed(1) + ' 秒 → ' + shortNames[holding] + '）');
                 } else {
-                    const extra = STATE.mode === 'GALAXY' ? '，双手开合仍可缩放'
+                    const extra = STATE.mode === 'GALAXY' ? '，双手开合可缩放 · 单手捏合抓照片 · ☝ 食指左右滑换照片'
                         : (STATE.mode === 'HEART' ? '，移动手可移动爱心 / 滚轮或双手捏合缩放' : '');
-                    tip = compact ? ' · 🔒 已锁定 · 保持下一个手势约 1 秒可切换'
+                    tip = compact ? (STATE.mode === 'GALAXY' ? ' · 🔒 星河 · 捏合抓照片 / ☝ 左右滑换照片' : ' · 🔒 已锁定 · 保持下一个手势约 1 秒可切换')
                                   : (' · 🔒 已锁定：' + modeName + extra + ' / 保持另一个手势约 1 秒直接切换');
                 }
             } else {
-                tip = compact ? ' · 可做手势选择' : ' · 未锁定，可做手势选择';
+                if (STATE.mode === 'FOCUS') {
+                    tip = compact ? ' · ☝ 食指左右滑换照片' : ' · ☝ 食指左右滑：左滑下一张 / 右滑上一张 · 握拳或张手可离开相框';
+                } else if (STATE.mode === 'GALAXY') {
+                    tip = compact ? ' · 单手捏合抓照片 / ☝ 左右滑换照片' : ' · 单手捏合抓照片 / ☝ 食指左右滑换照片 / 双手开合缩放';
+                } else {
+                    tip = compact ? ' · 可做手势选择' : ' · 未锁定，可做手势选择';
+                }
             }
             const cam = (typeof camHint === 'function') ? camHint() : '';
             const text = '状态: ' + modeName + tip + cam;
@@ -1258,7 +1271,8 @@ window.addEventListener('keydown', (e) => {
             heartFrames: 4,
             galaxyFrames: 4,
             lostFrames: 8,
-            switchHoldMs: 900
+            switchHoldMs: 900,
+            fistIndexMax: 0.72
         });
 
         // v17.7.2: 手指伸展度 = 关节角度 + 指尖到指根距离 + 指尖到手腕距离 三项加权。
@@ -1317,7 +1331,8 @@ window.addEventListener('keydown', (e) => {
                 && tipNear < 0.72 && pinchRatio < 0.95;
             // 握拳：至少 3 指明显收起，且最多 1 指伸直（比心/张手不会误判）
             const stronglyExtended = ext.filter(v => v > 0.78).length;
-            const fist = folded >= 3 && stronglyExtended === 0 && !fingerHeart;
+            // v17.7.6: 食指伸直（用于左右滑换照片）时不算握拳，避免滑动手势被误判成聚合。
+            const fist = folded >= 3 && stronglyExtended === 0 && ext[0] < GESTURE_TUNING.fistIndexMax && !fingerHeart;
             const fistStrong = folded >= 4 && average < 0.30;
             // 张手：至少 3 指伸展，平均足够大，且拇指食指没有捏合
             const open = spread >= 3 && average > GESTURE_TUNING.openAverage;
@@ -1342,10 +1357,104 @@ window.addEventListener('keydown', (e) => {
             g.lastT=0;
         }
 
+        // v17.7.6: 食指左右滑换照片。
+        // 自拍预览由 CSS 镜像显示，这里把 landmark.x 转成屏幕坐标后再判断方向：左滑=下一张，右滑=上一张。
+        const PHOTO_SWIPE_TUNING = Object.freeze({
+            otherFolded: 0.52,
+            notPinching: 0.62,
+            startDistance: 0.06,
+            triggerDistance: 0.16,
+            maxDurationMs: 560,
+            horizontalRatio: 1.6,
+            gapResetMs: 220,
+            cooldownMs: 300
+        });
+        function isIndexOnlySwipePose(m) {
+            if (!m || !m.extension) return false;
+            const e = m.extension;
+            return e[0] > GESTURE_TUNING.fistIndexMax
+                && e[1] < PHOTO_SWIPE_TUNING.otherFolded
+                && e[2] < PHOTO_SWIPE_TUNING.otherFolded
+                && e[3] < PHOTO_SWIPE_TUNING.otherFolded
+                && m.pinchRatio > PHOTO_SWIPE_TUNING.notPinching;
+        }
+        // 单手捏合才抓照片：必须处于星河，且同时只有一只手在捏合；双手同时捏合留给镜头缩放。
+        function canPinchGrabPhoto(m1, m2) {
+            if (STATE.mode !== 'GALAXY' || STATE.dragging) return false;
+            const pinching = [m1, m2].filter(m => m && typeof m.pinchRatio === 'number' && m.pinchRatio < GESTURE_TUNING.pinchEndRatio).length;
+            return pinching === 1;
+        }
+        function createPhotoSwipeState() {
+            const makeSlot = () => ({active:false,anchorX:0,anchorY:0,anchorT:0,lastSeen:0,moved:false,triggered:false,missed:0,lastDx:0});
+            return {slots:[makeSlot(),makeSlot()],lastTrigger:-1e9,lastDirection:null,movingSlot:-1,poseActive:false};
+        }
+        function resetPhotoSwipeState(s) {
+            const fresh = createPhotoSwipeState();
+            s.slots=fresh.slots;s.lastTrigger=-1e9;s.lastDirection=null;s.movingSlot=-1;s.poseActive=false;
+        }
+        const photoSwipeState = createPhotoSwipeState();
+        function updatePhotoSwipe(s, m1, m2, lm1, lm2, nowMs) {
+            const now = (typeof nowMs === 'number') ? nowMs : performance.now();
+            const eligibleMode = STATE.mode === 'FOCUS' || STATE.mode === 'GALAXY';
+            const oneHand = (!!m1) !== (!!m2);
+            const hasPhotos = !(typeof particleSystem !== 'undefined' && Array.isArray(particleSystem)) || particleSystem.some(p => p.type === 'PHOTO');
+            const eligible = eligibleMode && oneHand && !STATE.dragging && hasPhotos;
+            let event = null;
+            s.movingSlot = -1;
+            s.poseActive = false;
+            for (let i = 0; i < 2; i++) {
+                const slot = s.slots[i];
+                const m = i === 0 ? m1 : m2, lm = i === 0 ? lm1 : lm2;
+                const pose = eligible && !!m && !!lm && lm.length >= 21 && isIndexOnlySwipePose(m);
+                if (!pose) {
+                    slot.missed++;
+                    slot.moved = false;
+                    if (slot.missed >= 2) {
+                        slot.active=false;slot.triggered=false;slot.anchorT=0;slot.lastSeen=0;slot.lastDx=0;
+                    }
+                    continue;
+                }
+                slot.missed = 0;
+                s.poseActive = true;
+                // 摄像头原始坐标是未镜像的；取反后与用户看到的镜像自拍画面左右一致。
+                const x = 1 - lm[8].x, y = lm[8].y;
+                if (slot.triggered) { slot.lastSeen = now; continue; }
+                if (!slot.active) {
+                    slot.active=true;slot.anchorX=x;slot.anchorY=y;slot.anchorT=now;slot.lastSeen=now;slot.moved=false;slot.lastDx=0;
+                    continue;
+                }
+                if (now - slot.lastSeen > PHOTO_SWIPE_TUNING.gapResetMs) {
+                    slot.anchorX=x;slot.anchorY=y;slot.anchorT=now;slot.lastSeen=now;slot.moved=false;slot.lastDx=0;
+                    continue;
+                }
+                slot.lastSeen = now;
+                const dx = x - slot.anchorX, dy = y - slot.anchorY, dt = now - slot.anchorT;
+                // 超时或中途反向：以当前位置重新起算，避免来回晃手触发。
+                if (dt > PHOTO_SWIPE_TUNING.maxDurationMs || (Math.abs(slot.lastDx) > 0.03 && slot.lastDx * dx < 0)) {
+                    slot.anchorX=x;slot.anchorY=y;slot.anchorT=now;slot.moved=false;slot.lastDx=0;
+                    continue;
+                }
+                slot.lastDx = dx;
+                if (Math.abs(dx) >= PHOTO_SWIPE_TUNING.startDistance && Math.abs(dx) >= Math.abs(dy) * 1.25) slot.moved = true;
+                if (!slot.moved) continue;
+                s.movingSlot = i;
+                if (Math.abs(dx) >= PHOTO_SWIPE_TUNING.triggerDistance && Math.abs(dx) >= Math.abs(dy) * PHOTO_SWIPE_TUNING.horizontalRatio) {
+                    slot.triggered = true;slot.moved = false;slot.lastDx = 0;
+                    const direction = dx < 0 ? 'NEXT' : 'PREV';
+                    if (now - s.lastTrigger >= PHOTO_SWIPE_TUNING.cooldownMs) {
+                        s.lastTrigger = now;s.lastDirection = direction;
+                        event = {direction, slot:i, dx, dy, dt};
+                    }
+                    break;
+                }
+            }
+            return event;
+        }
+
         // v17.7.5: 直接切换式锁定状态机（不再需要竖大拇指解锁）。
         // · 形态手势触发后仍然锁定：手离开镜头、轻微握拳/张手都不会改变画面；
         // · 想换形态时，直接保持目标手势约 0.9 秒（switchHoldMs），进度实时显示在徽标与状态栏；
-        // · 短暂误判（不足 0.9 秒）不会切换；锁定期间捏合抓照片照常可用。
+        // · 短暂误判（不足 0.9 秒）不会切换；v17.7.6 起只有星河形态的单手捏合才抓照片。
         const HOLD_TARGET_NAMES = { TREE: '圣诞树', SCATTER: '星云', HEART: '爱心', GALAXY: '星河' };
         function advanceGesture(g,m1,m2,nowMs) {
             const now=(typeof nowMs==='number')?nowMs:performance.now();
@@ -1376,7 +1485,7 @@ window.addEventListener('keydown', (e) => {
             const pinchLoose=ratios.some(r=>r<GESTURE_TUNING.pinchEndRatio);
             const pinch=(g.pinchLatched?pinchLoose:pinchTight)&&!fist&&!fingerHeart;
 
-            // 捏合抓照片在所有形态里都可用（包括锁定期间），不受形态切换逻辑拦截
+            // 捏合状态仍用来阻止形态误切换；真正是否抓照片由 processGestures 里的 canPinchGrabPhoto 门控。
             if(g.pinchLatched){
                 if(pinch){g.pinchReleaseFrames=0;}
                 else{
@@ -1471,7 +1580,7 @@ window.addEventListener('keydown', (e) => {
         // === GESTURE_HELPERS_END ===
 
         const gestureState=createGestureState();
-        window.__treeDebug = { analyzeHand, processGestures, advanceGesture, createGestureState, resetGestureState, refreshHint, updateGestureBadge, GESTURE_TUNING, STATE, gestureState, heartMoveTarget, HandLandmarker, FilesetResolver, loadHandModel, startCamera, initMediaPipe, predictWebcam,
+        window.__treeDebug = { analyzeHand, processGestures, advanceGesture, createGestureState, resetGestureState, refreshHint, updateGestureBadge, GESTURE_TUNING, PHOTO_SWIPE_TUNING, STATE, gestureState, photoSwipeState, createPhotoSwipeState, resetPhotoSwipeState, updatePhotoSwipe, isIndexOnlySwipePose, canPinchGrabPhoto, focusNextPhoto, focusPrevPhoto, heartMoveTarget, HandLandmarker, FilesetResolver, loadHandModel, startCamera, initMediaPipe, predictWebcam,
             get modelState(){ return MODEL_STATE; }, get modelError(){ return MODEL_ERROR; }, get modelBytes(){ return handModelBytes; } };
 
         // === LIGHT_PAINT_START ===
@@ -1668,12 +1777,14 @@ window.addEventListener('keydown', (e) => {
 
         // v17.7: 捏合抓住照片泡泡 → 跟随手拖拽
         function beginDrag(){
-            if(STATE.dragging)return;
+            // v17.7.6: 抓照片只在星河形态生效；其他形态的捏合会被状态机吞掉，不会拖拽照片。
+            if(STATE.dragging||STATE.mode!=='GALAXY')return false;
             const mesh=findPhotoNearHand();
-            if(!mesh)return;
+            if(!mesh)return false;
             if(STATE.focusTarget===mesh)STATE.focusTarget=null;
             STATE.dragging=true;STATE.dragMesh=mesh;STATE.dragStart=performance.now();
             STATE.dragStartX=STATE.hand.sx;STATE.dragStartY=STATE.hand.sy;STATE.dragMoved=0;
+            return true;
         }
 
         // v17.7: 松开捏合。快速捏放(<320ms)= 打开大相框（保持原有手感）；长时间拖拽后松开 = 放回原位
@@ -1693,9 +1804,14 @@ window.addEventListener('keydown', (e) => {
             const el=document.getElementById('gesture-badge');
             if(!el)return;
             let text='未检测到手';
-            if((m1&&m1.fist)||(m2&&m2.fist))text='握拳';
+            const swipeMoving=photoSwipeState.movingSlot>=0;
+            const swipePose=photoSwipeState.poseActive;
+            const fingerHeart=(m1&&m1.fingerHeart)||(m2&&m2.fingerHeart);
+            if(swipeMoving)text='☝ 左右滑动换照片';
+            else if((STATE.mode==='FOCUS'||STATE.mode==='GALAXY')&&swipePose&&(!fingerHeart||STATE.mode==='FOCUS'))text='☝ 食指左右滑';
+            else if((m1&&m1.fist)||(m2&&m2.fist))text='握拳';
             else if(m1&&m2&&m1.open&&m2.open)text='双手张开';
-            else if((m1&&m1.fingerHeart)||(m2&&m2.fingerHeart))text='比心 🫰';
+            else if(fingerHeart)text='比心 🫰';
             else if((m1&&m1.pinchRatio<GESTURE_TUNING.pinchStartRatio)||(m2&&m2.pinchRatio<GESTURE_TUNING.pinchStartRatio))text='捏合';
             else if((m1&&m1.open)||(m2&&m2.open))text='张手';
             else if(m1||m2)text='手掌';
@@ -1714,7 +1830,18 @@ window.addEventListener('keydown', (e) => {
 
         function processGestures(r){
             const lm1=r.landmarks&&r.landmarks[0],lm2=r.landmarks&&r.landmarks[1];
-            const m1=analyzeHand(lm1,0),m2=analyzeHand(lm2,1);updateGestureBadge(m1,m2);
+            const m1=analyzeHand(lm1,0),m2=analyzeHand(lm2,1);
+            const swipeEvent=updatePhotoSwipe(photoSwipeState,m1,m2,lm1,lm2,performance.now());
+            updateGestureBadge(m1,m2);
+            if(swipeEvent){
+                const changed=swipeEvent.direction==='NEXT'?focusNextPhoto():focusPrevPhoto();
+                if(changed){
+                    STATE.gestureNotice=swipeEvent.direction==='NEXT'?'☝ 已切换到下一张照片':'☝ 已切换到上一张照片';
+                    STATE.gestureNoticeUntil=performance.now()+1500;
+                    resetGestureState(gestureState);
+                    refreshHint();
+                }
+            }
             if(!m1&&!m2){
                 const lostCommand=advanceGesture(gestureState,null,null);
                 if(lostCommand==='HANDS_LOST'){
@@ -1744,7 +1871,15 @@ window.addEventListener('keydown', (e) => {
                 const dx=STATE.hand.sx-STATE.dragStartX,dy=STATE.hand.sy-STATE.dragStartY;
                 STATE.dragMoved=Math.max(STATE.dragMoved,Math.hypot(dx,dy));
             }
-            const command=advanceGesture(gestureState,m1,m2);
+            // v17.7.6: FOCUS 里的单食指姿态专用于左右滑换照片；GALAXY 里一旦开始横向滑动，也暂停形态切换进度。
+            const swipeOwnsPose=(STATE.mode==='FOCUS'&&photoSwipeState.poseActive)
+                ||(STATE.mode==='GALAXY'&&(photoSwipeState.movingSlot>=0||!!(swipeEvent&&swipeEvent.direction)));
+            if(swipeOwnsPose){
+                const locked=gestureState.lockedMode||STATE.gestureLock;
+                resetGestureState(gestureState);
+                gestureState.lockedMode=locked;
+            }
+            const command=swipeOwnsPose?null:advanceGesture(gestureState,m1,m2);
             if(window.__GESTURE_TRACE){(window.__GESTURE_TRACE_LOG||(window.__GESTURE_TRACE_LOG=[])).push([Math.round(performance.now()),command||'-',m1?[+m1.average.toFixed(2),m1.fist?1:0,m1.open?1:0,m1.fingerHeart?1:0]:null,m2?[+m2.average.toFixed(2),m2.fist?1:0,m2.open?1:0,m2.fingerHeart?1:0]:null,gestureState.fistFrames,gestureState.openFrames,Math.round(gestureState.holdMs),gestureState.lostFrames,STATE.mode,STATE.gestureLock]);if(window.__GESTURE_TRACE_LOG.length>240)window.__GESTURE_TRACE_LOG.shift();}
             const nowMs=performance.now();
             if(command==='HANDS_LOST'){endDrag(false);}
@@ -1752,8 +1887,8 @@ window.addEventListener('keydown', (e) => {
             else if(command==='SCATTER'){endDrag(false);if(STATE.mode!=='SCATTER')setMode('SCATTER',true);STATE.lastSwitch=nowMs;refreshHint();}
             else if(command==='HEART'){endDrag(false);if(STATE.mode!=='HEART')setMode('HEART',true);STATE.lastSwitch=nowMs;refreshHint();}
             else if(command==='GALAXY'){endDrag(false);if(STATE.mode!=='GALAXY')setMode('GALAXY',true);STATE.lastSwitch=nowMs;refreshHint();}
-            else if(command==='PINCH_START'){beginDrag();}
-            else if(command==='PINCH_END'){endDrag(true);}
+            else if(command==='PINCH_START'){if(canPinchGrabPhoto(m1,m2))beginDrag();}
+            else if(command==='PINCH_END'){if(STATE.dragging)endDrag(true);}
             // v17.7: 双手开合 = 星河模式里推拉镜头（双手张开拉近，收拢推远）
             // v17.7.5: 爱心模式也支持放大 —— 双手都捏合后拉开/收拢即可缩放（单手张手仍用于移动爱心）
             if(m1&&m2&&(STATE.mode==='GALAXY'||STATE.mode==='HEART')){
