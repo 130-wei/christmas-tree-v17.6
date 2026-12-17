@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#020713"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.12.0 - 极光星夜手势圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #020713; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#020713"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.13.0 - 极光星夜手势圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #020713; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
         #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
         
         /* v17.7.5: 字体改为本地自托管（vendor/fonts），不再请求 Google Fonts —— 国内网络下不会再被卡住 */
@@ -351,13 +351,15 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
         function dataURLtoBlob(dataurl) { var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n); while(n--){ u8arr[n] = bstr.charCodeAt(n); } return new Blob([u8arr], {type:mime}); }
 
         let scene, camera, renderer, composer, mainGroup, particleSystem=[], photoMeshGroup=new THREE.Group(), snowInstancedMesh, snowDummy=new THREE.Object3D(), snowData=[], clock=new THREE.Clock(), handLandmarker, videoElement, caneTexture, glowTexture, sparkTexture, starTexture, bowTexture, topperStarTexture, flareTexture, snowflakeTexture, bellTexture, gemTexture, bgmAudio=new Audio(); bgmAudio.loop=true; let isMusicPlaying=false;
-        let particleBatches=[], treeRibbons=[], treeGround=[], treeOrnaments=[], treeTopper, treeGift, treeBlend=1, referenceEnvironment=null;
+        let particleBatches=[], treeRibbons=[], treeGround=[], treeOrnaments=[], treeOrbitStars=[], treeTopper, treeGift, treeBlend=1, referenceEnvironment=null;
+        // v17.13: 音乐律动分析器（低频节拍驱动枝叶波动与星轨脉动）
+        let audioCtx=null, audioAnalyser=null, audioFreq=null, musicBeat=0;
         const instanceBillboardQuaternion=new THREE.Quaternion(), instanceParentQuaternion=new THREE.Quaternion();
 const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vector3();
         // v17.7: 抓取拖拽 / 漂浮用的临时向量（避免每帧分配）
         const dragRay=new THREE.Vector3(), dragWorldPosition=new THREE.Vector3(), photoFloat=new THREE.Vector3(), photoFloatTarget=new THREE.Vector3();
         // v17.7.1: 爱心整体随手移动的偏移量与目标值
-        const heartOffset=new THREE.Vector3(), heartMoveTarget=new THREE.Vector3(), heartTargetTemp=new THREE.Vector3();
+        const heartOffset=new THREE.Vector3(), heartMoveTarget=new THREE.Vector3(), heartTargetTemp=new THREE.Vector3(), treeSwayTarget=new THREE.Vector3();
         const cyberIntro={active:false,start:0,tree:1,ribbon:1,heart:1,ground:1,dust:1,photos:1,codeLines:[],codeTyped:-1,line1:'',line2:'',line2Opacity:.88};
 
         function setupRefinedUI() {
@@ -562,8 +564,20 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
             const fk=IS_MOBILE?.34:.48;t1.style.fontSize=(fk*size)+'px';t2.style.fontSize=(fk*size)+'px';
         }
         
-        window.toggleMusicPlay=()=> { if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
-        window.replayMusic=()=> { if(!bgmAudio.src) return; bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
+        // v17.13: 建立一次性的 WebAudio 分析链路，用于读取音乐节拍（低频能量）
+        function ensureAudioAnalyser(){
+            if(audioAnalyser||!bgmAudio.src)return;
+            try{
+                if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+                const source=audioCtx.createMediaElementSource(bgmAudio);
+                audioAnalyser=audioCtx.createAnalyser();audioAnalyser.fftSize=256;audioAnalyser.smoothingTimeConstant=.78;
+                source.connect(audioAnalyser);audioAnalyser.connect(audioCtx.destination);
+                audioFreq=new Uint8Array(audioAnalyser.frequencyBinCount);
+            }catch(e){console.warn('audio analyser unavailable',e);audioAnalyser=null;}
+        }
+        function prepareAudioGraph(){ensureAudioAnalyser();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}
+        window.toggleMusicPlay=()=> { if(!bgmAudio.src) return alert("请先上传音乐"); if(isMusicPlaying){ bgmAudio.pause(); isMusicPlaying=false; } else { prepareAudioGraph(); bgmAudio.play(); isMusicPlaying=true; } updatePlayBtnUI(isMusicPlaying); };
+        window.replayMusic=()=> { if(!bgmAudio.src) return; prepareAudioGraph(); bgmAudio.currentTime=0; bgmAudio.play(); isMusicPlaying=true; updatePlayBtnUI(true); };
         window.updateVolume=(v)=> { bgmAudio.volume=v/100; };
         function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
 
@@ -689,6 +703,7 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
                 if (file) {
                     saveMusicToDB(file);
                     bgmAudio.src = URL.createObjectURL(file);
+                    prepareAudioGraph();
                     bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(console.error);
                 }
             });
@@ -764,29 +779,25 @@ window.addEventListener('keydown', (e) => {
                 vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
                 fragmentShader:`
                     uniform float uTime;varying vec2 vUv;
-                    float auroraBand(vec2 p,float shift,float speed){
-                        float x=p.x;
-                        float center=0.645+shift+0.068*sin(x*3.1+uTime*speed+shift*4.0)+0.038*sin(x*7.4-uTime*speed*0.72+1.3)+0.018*cos(x*13.0+uTime*speed*0.35);
-                        float d=p.y-center;
-                        float width=0.088+0.018*sin(x*4.6+uTime*0.13);
-                        float veil=exp(-(d*d)/(width*width));
-                        float rayA=0.56+0.26*sin(x*78.0+sin(x*7.0+uTime*0.15)*4.0+uTime*0.16);
-                        float rayB=0.68+0.22*sin(x*137.0+uTime*0.27+shift*8.0);
-                        float rays=max(0.0,rayA*rayB+0.12);
-                        return veil*(0.14+rays*0.58);
-                    }
+                    // v17.13: 分形噪声帘幕，去除规则正弦光柱的“AI感”
+                    float hash21(vec2 p){p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);}
+                    float vnoise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);float a=hash21(i);float b=hash21(i+vec2(1.0,0.0));float c=hash21(i+vec2(0.0,1.0));float d=hash21(i+vec2(1.0,1.0));return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+                    float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.03+vec2(17.7,9.2);a*=0.5;}return v;}
                     void main(){
-                        vec2 p=vec2(vUv.x*2.0-1.0,vUv.y);float t=uTime;
-                        float band1=auroraBand(p,0.0,0.13);float band2=auroraBand(p,0.07,0.155);
-                        float d=p.y-(0.645+0.068*sin(p.x*3.1+t*0.13)+0.038*sin(p.x*7.4-t*0.094+1.3));
-                        float coolMix=0.5+0.5*sin(p.x*3.4+t*0.1);
-                        vec3 cool=mix(vec3(0.04,0.68,0.52),vec3(0.04,0.43,0.75),coolMix);
-                        vec3 warm=mix(vec3(0.38,0.13,0.65),vec3(0.75,0.2,0.52),0.5+0.5*sin(p.x*2.7-t*0.08+1.2));
-                        vec3 col=mix(cool,warm,smoothstep(-0.025,0.072,d+0.055*band2));
-                        float glow=band1+band2*0.6;
-                        float sideFade=1.0-smoothstep(0.86,1.0,abs(p.x));
-                        float topFade=smoothstep(0.43,0.57,vUv.y)*(1.0-smoothstep(0.95,1.0,vUv.y));
-                        gl_FragColor=vec4(col*glow*1.05,glow*0.54*sideFade*topFade);
+                        float t=uTime*0.05;
+                        // 两层缓慢漂移的噪声：一层定帘幕大形，一层拉出纵向流丝
+                        float curtain=fbm(vec2(vUv.x*3.1+t*0.6,vUv.y*1.1-t*0.16));
+                        float streak=fbm(vec2(vUv.x*7.5-t*0.4,0.4+vUv.y*0.55+t*0.06));
+                        float shape=smoothstep(0.42,0.85,curtain*0.72+streak*0.42);
+                        // 帘幕底边起伏、顶部自然消散
+                        float base=0.52+0.08*fbm(vec2(vUv.x*2.2+t*0.3,3.7));
+                        float vertFade=smoothstep(base-0.10,base+0.05,vUv.y)*(1.0-smoothstep(0.82,0.985,vUv.y));
+                        float sideFade=1.0-smoothstep(0.80,1.0,abs(vUv.x*2.0-1.0));
+                        // 低饱和青绿为主，顶部带一点雾紫，局部偏青蓝
+                        vec3 col=mix(vec3(0.10,0.50,0.38),vec3(0.30,0.28,0.55),smoothstep(base,0.95,vUv.y));
+                        col=mix(col,vec3(0.14,0.38,0.50),streak*0.4);
+                        float glow=shape*vertFade*sideFade;
+                        gl_FragColor=vec4(col*glow*0.85,glow*0.4);
                     }`
             });
         }
@@ -796,7 +807,7 @@ window.addEventListener('keydown', (e) => {
             for(const side of [-1,1]){
                 for(let i=0;i<6;i++){
                     const x=side*width*(0.075+random()*0.39),hero=i===0?1:(i===1?0.82:0.36+random()*0.34);
-                    peaks.push({x,h:maxPeak*hero*(0.76+random()*0.25),w:maxPeak*(i<2?1.05+random()*0.42:0.58+random()*0.42)});
+                    peaks.push({x,h:maxPeak*hero*(0.76+random()*0.25),w:maxPeak*(i<2?1.55+random()*0.55:0.88+random()*0.5)});
                 }
             }
             peaks.push({x:-width*0.035,h:maxPeak*0.23,w:maxPeak*1.25},{x:width*0.07,h:maxPeak*0.19,w:maxPeak*1.05});
@@ -826,17 +837,17 @@ window.addEventListener('keydown', (e) => {
             }
             const indexedGeometry=new THREE.BufferGeometry();indexedGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));indexedGeometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));indexedGeometry.setIndex(indices);
             const geometry=indexedGeometry.toNonIndexed();indexedGeometry.dispose();const facetColors=geometry.attributes.color;
-            for(let i=0;i<facetColors.count;i+=3){const shade=0.66+random()*0.5;for(let j=0;j<3;j++){const offset=(i+j)*3;facetColors.array[offset]*=shade;facetColors.array[offset+1]*=shade;facetColors.array[offset+2]*=Math.min(1.25,shade*1.06);}}facetColors.needsUpdate=true;
+            for(let i=0;i<facetColors.count;i+=3){const shade=0.85+random()*0.22;for(let j=0;j<3;j++){const offset=(i+j)*3;facetColors.array[offset]*=shade;facetColors.array[offset+1]*=shade;facetColors.array[offset+2]*=Math.min(1.25,shade*1.04);}}facetColors.needsUpdate=true;
             const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:opacity<1,opacity,depthWrite:true,toneMapped:false,fog:false,side:THREE.DoubleSide}));
             const layer=new THREE.Group();layer.add(mesh);
-            const iceCount=IS_MOBILE?170:430,icePos=new Float32Array(iceCount*3),iceCol=new Float32Array(iceCount*3),iceColor=new THREE.Color();
+            const iceCount=IS_MOBILE?90:210,icePos=new Float32Array(iceCount*3),iceCol=new Float32Array(iceCount*3),iceColor=new THREE.Color();
             for(let i=0;i<iceCount;i++){
                 const c=Math.floor(random()*(cols-1)),frac=0.28+random()*0.72,h=ridge[c]*frac,x=left+c*step+(random()-0.5)*step;
                 icePos[i*3]=x;icePos[i*3+1]=baseY+h+0.25;icePos[i*3+2]=z+0.55+random()*0.3;
-                iceColor.set(random()<0.32?0xd9efff:0x7eb7f2).multiplyScalar(0.65+random()*0.4);iceCol[i*3]=iceColor.r;iceCol[i*3+1]=iceColor.g;iceCol[i*3+2]=iceColor.b;
+                iceColor.set(random()<0.32?0xd9efff:0x7eb7f2).multiplyScalar(0.5+random()*0.3);iceCol[i*3]=iceColor.r;iceCol[i*3+1]=iceColor.g;iceCol[i*3+2]=iceColor.b;
             }
             const iceGeometry=new THREE.BufferGeometry();iceGeometry.setAttribute('position',new THREE.BufferAttribute(icePos,3));iceGeometry.setAttribute('color',new THREE.BufferAttribute(iceCol,3));
-            const ice=new THREE.Points(iceGeometry,new THREE.PointsMaterial({map:sparkTexture,size:0.8,vertexColors:true,transparent:true,opacity:0.72,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true,toneMapped:false,fog:false}));layer.add(ice);
+            const ice=new THREE.Points(iceGeometry,new THREE.PointsMaterial({map:sparkTexture,size:0.6,vertexColors:true,transparent:true,opacity:0.34,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true,toneMapped:false,fog:false}));layer.add(ice);
             return layer;
         }
         function createLakeMaterial(){
@@ -854,13 +865,15 @@ window.addEventListener('keydown', (e) => {
                         float horizon=1.0-smoothstep(-105.0,30.0,z);
                         vec3 col=mix(vec3(0.006,0.014,0.04),vec3(0.018,0.045,0.105),smoothstep(0.0,0.48,horizon));
                         col=mix(col,vec3(0.045,0.095,0.22),smoothstep(0.62,1.0,horizon)*0.58);
-                        float phase=z*2.9+sin(x*0.17+t*0.14)*2.1+t*0.24;float wave=0.5+0.5*sin(phase);
-                        float phase2=z*7.2+sin(x*0.31-t*0.12)*2.7-t*0.33;float wave2=0.5+0.5*sin(phase2);
-                        float broken=0.35+0.65*smoothstep(0.25,0.82,noise(vec2(x*0.12+sin(z*0.09+t*0.08)*0.8,z*0.24)));
-                        float glint=pow(wave,10.0)*0.52+pow(wave2,15.0)*0.2;
-                        col+=vec3(0.05,0.11,0.24)*glint*broken*(0.12+0.45*horizon);
+                        // v17.13: 低频涌浪起伏 + 稀疏不规则碎光，替代密集正弦条纹
+                        float swell=0.5+0.5*sin(z*0.5+sin(x*0.06+t*0.05)*1.5+t*0.1);
+                        col+=vec3(0.018,0.045,0.10)*swell*swell*(0.10+0.32*horizon);
+                        float g1=noise(vec2(x*0.5+t*0.05,z*1.5-t*0.045));
+                        float g2=noise(vec2(x*0.21-t*0.03,z*0.65+t*0.055));
+                        float glint=pow(max(0.0,g1*0.62+g2*0.48-0.40),7.0)*2.6;
+                        col+=vec3(0.06,0.13,0.27)*glint*(0.15+0.5*horizon);
                         float span=smoothstep(-36.0,-8.0,z)*(1.0-smoothstep(14.0,47.0,z));
-                        float shim=0.38+0.62*pow(0.5+0.5*sin(z*5.4+sin(x*2.7+t*0.7)*1.2+t*0.78),2.0);
+                        float shim=0.42+0.58*pow(0.5+0.5*sin(z*3.4+sin(x*2.2+t*0.55)*1.1+t*0.6),2.0);
                         float wobble=x+sin(z*1.25+t*0.85)*0.28;float width=1.8+max(0.0,z+10.0)*0.085;
                         float reflection=exp(-(wobble*wobble)/(width*width));
                         float warmMix=0.46+0.30*sin(z*0.56-t*0.24)+0.16*sin(x*1.1+t*0.2);
@@ -888,8 +901,11 @@ window.addEventListener('keydown', (e) => {
             const starGeometry=new THREE.BufferGeometry();starGeometry.setAttribute('position',new THREE.BufferAttribute(starPos,3));starGeometry.setAttribute('color',new THREE.BufferAttribute(starCol,3));
             const skyStars=new THREE.Points(starGeometry,new THREE.PointsMaterial({map:sparkTexture,size:IS_MOBILE?0.95:1.18,vertexColors:true,transparent:true,opacity:0.92,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true,toneMapped:false,fog:false}));skyStars.renderOrder=-7;group.add(skyStars);
 
-            const farMountains=createMountainLayer({z:-109,baseY,width:305,maxPeak:29,seed:4207,bottomColor:0x040e20,midColor:0x0d2447,topColor:0x5e89c3,opacity:0.94});group.add(farMountains);
-            const nearMountains=createMountainLayer({z:-89,baseY,width:255,maxPeak:21.5,seed:9913,bottomColor:0x020712,midColor:0x07152d,topColor:0x294d80,opacity:1});group.add(nearMountains);
+            // v17.13: 三层纵深 + 山脚大气雾，远山低对比融入天际
+            const hazeMountains=createMountainLayer({z:-126,baseY,width:340,maxPeak:23,seed:337,bottomColor:0x0a1626,midColor:0x1a2c46,topColor:0x51688f,opacity:0.5});group.add(hazeMountains);
+            const farMountains=createMountainLayer({z:-109,baseY,width:305,maxPeak:26,seed:4207,bottomColor:0x040e20,midColor:0x0d2447,topColor:0x54749f,opacity:0.9});group.add(farMountains);
+            const nearMountains=createMountainLayer({z:-89,baseY,width:255,maxPeak:19.5,seed:9913,bottomColor:0x020712,midColor:0x07152d,topColor:0x294d80,opacity:1});group.add(nearMountains);
+            const footHaze=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture,color:0x3a5680,transparent:true,opacity:0.26,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:true,toneMapped:false,fog:false}));footHaze.scale.set(300,7,1);footHaze.position.set(0,baseY+3.2,-104);footHaze.renderOrder=-5;group.add(footHaze);
 
             const lakeMaterial=createLakeMaterial(),lake=new THREE.Mesh(new THREE.PlaneGeometry(320,210),lakeMaterial);
             lake.rotation.x=-Math.PI/2;lake.position.set(0,baseY,-35);lake.renderOrder=-2;group.add(lake);
@@ -958,7 +974,9 @@ window.addEventListener('keydown', (e) => {
                     const scallop=.86+.13*Math.sin(angle*6+tier*1.7)+.075*Math.sin(angle*11-tier),edge=Math.random()<.62;
                     const radial=rim?.88+Math.random()*.16:(edge?.7+Math.random()*.28:Math.sqrt(Math.random())*.74);
                     const r=baseRadius*radial*scallop,wave=(Math.sin(angle*6+tier*1.7)*.3+Math.sin(angle*11-tier)*.13)*radial;
-                    const y=rim?topY-tierHeight*(.88+Math.random()*.12)+wave:topY-tierHeight*radial*(.82+Math.random()*.18)+wave+(Math.random()-.5)*.1;
+                    // v17.13: 枝尖沿垂绺相位自然下弯，树形更接近真实雪松
+                    const droop=rim?Math.abs(Math.sin(angle*6+tier*1.7))*tierHeight*.14:0;
+                    const y=rim?topY-tierHeight*(.94+Math.random()*.13)+wave-droop:topY-tierHeight*radial*(.82+Math.random()*.18)+wave+(Math.random()-.5)*.1;
                     this.posTree.set(Math.cos(angle)*r,y,Math.sin(angle)*r);
                     if(!rim&&Math.random()<.24){const t=Math.pow(Math.random(),1.35),a=Math.random()*Math.PI*2,inner=CONFIG.particles.treeRadius*Math.pow(1-t,.86)*Math.sqrt(Math.random())*.82;this.posTree.set(Math.cos(a)*inner,-h/2+t*h,Math.sin(a)*inner);}
                 }
@@ -1014,6 +1032,13 @@ window.addEventListener('keydown', (e) => {
                 else if(mode==='GALAXY')tg=this.posGalaxy;
                 else if(mode==='SCATTER'||(mode==='FOCUS'&&!focused))tg=this.posScatter;
                 if(focused){focusWorldPosition.set(0,.4,-13.5);camera.localToWorld(focusWorldPosition);tg=mainGroup.worldToLocal(focusWorldPosition);}
+                // v17.13: 圣诞树状态下枝叶随音乐律动（低频节拍驱动的摆动与闪烁）
+                if(mode==='TREE'&&!cyberIntro.active&&!this.isDust&&this.type!=='PHOTO'&&!dragged){
+                    const h=CONFIG.particles.treeHeight,hN=THREE.MathUtils.clamp((this.posTree.y+h/2)/h,0,1),et3=clock.elapsedTime;
+                    const swayAmp=(0.05+musicBeat*0.5)*(.25+hN*.75);
+                    treeSwayTarget.set(this.posTree.x+Math.sin(et3*2.1+this.twinkle*4+hN*3)*swayAmp,this.posTree.y+Math.sin(et3*1.6+this.twinkle*2.6)*swayAmp*.35,this.posTree.z+Math.cos(et3*1.7+this.twinkle*3+hN*2.2)*swayAmp*.7);
+                    tg=treeSwayTarget;
+                }
                 if(cyberIntro.active&&mode==='TREE'&&!this.isDust&&this.type!=='PHOTO'){
                     const h=CONFIG.particles.treeHeight,heightT=THREE.MathUtils.clamp((this.posTree.y+h/2)/h,0,1),originY=-h/2-.95;
                     introGather=cyberSmooth(heightT,heightT+.12,cyberIntro.tree*1.12);
@@ -1041,6 +1066,7 @@ window.addEventListener('keydown', (e) => {
                 }else{
                     this.mesh.quaternion.copy(instanceBillboardQuaternion);
                     s=this.baseScale*(.86+.22*Math.sin(clock.elapsedTime*3+this.twinkle));
+                    if(mode==='TREE')s*=1+musicBeat*.22*Math.sin(clock.elapsedTime*3.2+this.twinkle*2);
                     if(mode==='FOCUS')s*=.6;
                     else if(mode==='GALAXY')s*=1.15;
                 }
@@ -1126,6 +1152,15 @@ window.addEventListener('keydown', (e) => {
                     ornament.userData={baseOpacity:opacity,baseY:y,phase:ornRandom()*Math.PI*2,baseRotation:material.rotation,spin:(ornRandom()-.5)*.08};
                     mainGroup.add(ornament);treeOrnaments.push(ornament);
                 }
+            }
+            // v17.13: 环绕圣诞树飞行的小星星（沿树形螺旋轨道，仅 TREE 状态显示）
+            const orbitCount=IS_MOBILE?7:11;
+            for(let i=0;i<orbitCount;i++){
+                const starColor=[0xffd9a0,0xbfe0ff,0xffffff][i%3];
+                const starSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:starTexture,color:starColor,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,fog:false}));
+                const t=(i+.5)/orbitCount;
+                starSprite.userData={radius:(radius*Math.pow(1-t,.86)+.18)*(1.14+Math.random()*.3),height:-h/2+3.4+t*(h-4.2),speed:(.3+Math.random()*.32)*(i%2?1:-1),phase:Math.random()*Math.PI*2,baseScale:.55+Math.random()*.4,tw:Math.random()*Math.PI*2};
+                starSprite.renderOrder=4;mainGroup.add(starSprite);treeOrbitStars.push(starSprite);
             }
             createGiftAndGround(h);
         }
@@ -1218,6 +1253,7 @@ window.addEventListener('keydown', (e) => {
             treeRibbons.forEach(ribbon=>{mainGroup.remove(ribbon);ribbon.geometry.dispose();ribbon.material.dispose();});treeRibbons=[];
             treeGround.forEach(object=>{mainGroup.remove(object);object.geometry?.dispose();object.material?.dispose();});treeGround=[];
             treeOrnaments.forEach(object=>{mainGroup.remove(object);object.material?.dispose();});treeOrnaments=[];
+            treeOrbitStars.forEach(object=>{mainGroup.remove(object);object.material?.dispose();});treeOrbitStars=[];
             if(treeTopper){mainGroup.remove(treeTopper);treeTopper.traverse(object=>{if(object.material)object.material.dispose();});treeTopper=null;}
             if(treeGift){mainGroup.remove(treeGift);treeGift.traverse(object=>{object.geometry?.dispose();object.material?.dispose();});treeGift=null;}
             particleSystem=particleSystem.filter(p=>p.type==='PHOTO');
@@ -2108,7 +2144,7 @@ window.addEventListener('keydown', (e) => {
         // === GESTURE_HELPERS_END ===
 
         const gestureState=createGestureState();
-        window.__treeDebug = { analyzeHand, processGestures, advanceGesture, createGestureState, resetGestureState, refreshHint, updateGestureBadge, GESTURE_TUNING, PHOTO_SWIPE_TUNING, GALAXY_PAN_TUNING, SCATTER_PINCH_ZOOM_TUNING, STATE, gestureState, photoSwipeState, galaxyPanState, scatterPinchZoomState, createPhotoSwipeState, resetPhotoSwipeState, updatePhotoSwipe, createGalaxyPanState, resetGalaxyPanState, updateGalaxyPan, isGalaxyPanHand, createScatterPinchZoomState, resetScatterPinchZoomState, updateScatterPinchZoom, isIndexOnlySwipePose, canPinchGrabPhoto, focusNextPhoto, focusPrevPhoto, heartMoveTarget, HandLandmarker, FilesetResolver, loadHandModel, startCamera, initMediaPipe, predictWebcam,
+        window.__treeDebug = { analyzeHand, processGestures, advanceGesture, createGestureState, resetGestureState, refreshHint, updateGestureBadge, GESTURE_TUNING, PHOTO_SWIPE_TUNING, GALAXY_PAN_TUNING, SCATTER_PINCH_ZOOM_TUNING, STATE, getMusicBeat:()=>musicBeat, gestureState, photoSwipeState, galaxyPanState, scatterPinchZoomState, createPhotoSwipeState, resetPhotoSwipeState, updatePhotoSwipe, createGalaxyPanState, resetGalaxyPanState, updateGalaxyPan, isGalaxyPanHand, createScatterPinchZoomState, resetScatterPinchZoomState, updateScatterPinchZoom, isIndexOnlySwipePose, canPinchGrabPhoto, focusNextPhoto, focusPrevPhoto, heartMoveTarget, HandLandmarker, FilesetResolver, loadHandModel, startCamera, initMediaPipe, predictWebcam,
             get modelState(){ return MODEL_STATE; }, get modelError(){ return MODEL_ERROR; }, get modelBytes(){ return handModelBytes; },
             get cameraX(){ return camera ? camera.position.x : null; }, get cameraY(){ return camera ? camera.position.y : null; }, get cameraZ(){ return camera ? camera.position.z : null; } };
 
@@ -2479,7 +2515,7 @@ window.addEventListener('keydown', (e) => {
             },{passive:false});
             window.addEventListener('pointerdown',()=>{if(cyberIntro.active)finishCyberIntro();},{capture:true});
             document.getElementById('file-input').addEventListener('change',e=>{handlePhotoFiles(e.target.files);e.target.value='';});
-            document.getElementById('music-input').addEventListener('change',e=>{const f=e.target.files[0];if(f){saveMusicToDB(f);bgmAudio.src=URL.createObjectURL(f);bgmAudio.play().then(()=>{isMusicPlaying=true;updatePlayBtnUI(true)}).catch(console.error)}});
+            document.getElementById('music-input').addEventListener('change',e=>{const f=e.target.files[0];if(f){saveMusicToDB(f);bgmAudio.src=URL.createObjectURL(f);prepareAudioGraph();bgmAudio.play().then(()=>{isMusicPlaying=true;updatePlayBtnUI(true)}).catch(console.error)}});
             
             // 键盘交互
 window.addEventListener('keydown', (e) => {
@@ -2515,6 +2551,8 @@ window.addEventListener('keydown', (e) => {
             requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),0.05); const et=clock.getElapsedTime();
             updateCyberIntro();
             updateReferenceScene(et,dt);
+            // v17.13: 采样音乐低频能量得到节拍强度（无音乐时平滑归零）
+            if(audioAnalyser&&isMusicPlaying){audioAnalyser.getByteFrequencyData(audioFreq);let bass=0;for(let i=2;i<14;i++)bass+=audioFreq[i];const beatTarget=Math.min(1,(bass/12)/150);musicBeat+=(beatTarget-musicBeat)*Math.min(1,dt*6);}else{musicBeat+=(0-musicBeat)*Math.min(1,dt*2.5);}
             if(snowInstancedMesh&&STATE.mode==='TREE'){
                 snowInstancedMesh.visible=true;
                 for(let i=0;i<CONFIG.snow.count;i++){
@@ -2550,10 +2588,12 @@ if(manualRotateState.x!==0||manualRotateState.y!==0){const s=CONFIG.interaction.
             mainGroup.updateMatrixWorld(true);camera.updateMatrixWorld();
             mainGroup.getWorldQuaternion(instanceParentQuaternion).invert();instanceBillboardQuaternion.copy(instanceParentQuaternion).multiply(camera.quaternion);
             treeBlend=THREE.MathUtils.lerp(treeBlend,STATE.mode==='TREE'?1:0,1-Math.exp(-5*dt));
-            treeRibbons.forEach(ribbon=>{ribbon.visible=treeBlend>.01;ribbon.material.opacity=ribbon.userData.baseOpacity*treeBlend;});
+            treeRibbons.forEach(ribbon=>{ribbon.visible=treeBlend>.01;ribbon.material.opacity=ribbon.userData.baseOpacity*treeBlend*(1+musicBeat*.25);});
             treeGround.forEach(object=>{object.visible=treeBlend>.01&&cyberIntro.ground>.01;object.material.opacity=object.userData.baseOpacity*treeBlend*cyberIntro.ground;if(object.userData.spin)object.rotation.y=et*object.userData.spin;});
             if(treeTopper){treeTopper.visible=treeBlend>.01&&cyberIntro.heart>.01;treeTopper.scale.setScalar(treeBlend*cyberIntro.heart*(1+.05*Math.sin(et*2.2)));}
             treeOrnaments.forEach(ornament=>{const data=ornament.userData,visible=treeBlend>.01&&cyberIntro.heart>.01;ornament.visible=visible;if(!visible)return;ornament.material.opacity=data.baseOpacity*treeBlend*cyberIntro.heart*(.92+.08*Math.sin(et*1.8+data.phase));ornament.position.y=data.baseY+Math.sin(et*1.15+data.phase)*.07;ornament.material.rotation=data.baseRotation+Math.sin(et*.75+data.phase)*.045;});
+            // v17.13: 环绕小星星沿树形轨道飞行，随节拍轻脉动
+            treeOrbitStars.forEach(star=>{const data=star.userData,visible=treeBlend>.01&&cyberIntro.heart>.01;star.visible=visible;if(!visible)return;const a=et*data.speed+data.phase;star.position.set(Math.cos(a)*data.radius,data.height+Math.sin(et*.9+data.tw)*.32,Math.sin(a)*data.radius);const pulse=.78+.22*Math.sin(et*2.6+data.tw)+musicBeat*.3;star.scale.set(data.baseScale*pulse,data.baseScale*pulse,1);star.material.opacity=.9*treeBlend*cyberIntro.heart*(.72+.28*Math.sin(et*3.1+data.tw*2));});
             if(treeGift){treeGift.visible=treeBlend>.01;treeGift.scale.setScalar(1.05*treeBlend);}
             particleSystem.forEach(p=>p.update(dt,STATE.mode,STATE.focusTarget));
             particleBatches.forEach(batch=>{batch.mesh.instanceMatrix.needsUpdate=true;batch.mesh.material.opacity=batch.baseOpacity*(batch.isDust?cyberIntro.dust:1);});
