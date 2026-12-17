@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.10.0 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg=="><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><title>Grand Luxury Tree v17.11.0 - 手势交互圣诞树</title><style>/* ================= 1. 基础设置 ================= */body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Microsoft YaHei', 'Songti SC', serif; }
         #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
         
         /* v17.7.5: 字体改为本地自托管（vendor/fonts），不再请求 Google Fonts —— 国内网络下不会再被卡住 */
@@ -590,9 +590,10 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
                 } else {
                     const extra = STATE.mode === 'GALAXY' ? '，单手掌心✋朝向镜头，上下左右移动画面 · 双手左右开合缩放 · 单手捏合抓照片 · ☝ 食指左右滑换照片'
                         : (STATE.mode === 'SCATTER' ? '，五指捏合缩小 / 五指张开放大'
-                        : (STATE.mode === 'HEART' ? '，移动手可移动爱心 / 滚轮或双手捏合缩放' : ''));
+                        : (STATE.mode === 'HEART' ? '，移动手可移动爱心，五指捏合缩小 / 五指张开放大 / 滚轮或双手捏合缩放' : ''));
                     tip = compact ? (STATE.mode === 'GALAXY' ? ' · 🔒 星河 · 上下左右移动画面 / 捏合抓照片 / ☝ 换照片'
-                                    : (STATE.mode === 'SCATTER' ? ' · 🔒 星云 · 五指捏合缩小 / 张开放大' : ' · 🔒 已锁定 · 保持下一个手势约 1 秒可切换'))
+                                    : (STATE.mode === 'SCATTER' ? ' · 🔒 星云 · 五指捏合缩小 / 张开放大'
+                                    : (STATE.mode === 'HEART' ? ' · 🔒 爱心 · 五指捏合缩小 / 张开放大' : ' · 🔒 已锁定 · 保持下一个手势约 1 秒可切换')))
                                   : (' · 🔒 已锁定：' + modeName + extra + ' / 保持另一个手势约 1 秒直接切换');
                 }
             } else {
@@ -602,6 +603,8 @@ const focusWorldPosition=new THREE.Vector3(), introParticleTarget=new THREE.Vect
                     tip = compact ? ' · 上下左右移动画面 / 捏合抓照片 / ☝ 换照片' : ' · 单手掌心✋朝镜头，上下左右移画面 / 单手捏合抓照片 / ☝ 食指左右滑换照片 / 双手左右开合缩放';
                 } else if (STATE.mode === 'SCATTER') {
                     tip = compact ? ' · 五指捏合缩小 / 张开放大' : ' · 五指捏合缩小 / 五指张开放大';
+                } else if (STATE.mode === 'HEART') {
+                    tip = compact ? ' · 五指捏合缩小 / 张开放大 / 移动手移爱心' : ' · 五指捏合缩小 / 五指张开放大 / 移动手可移动爱心';
                 } else {
                     tip = compact ? ' · 可做手势选择' : ' · 未锁定，可做手势选择';
                 }
@@ -1654,11 +1657,12 @@ window.addEventListener('keydown', (e) => {
             return s.moved;
         }
 
-        // v17.9.0: 散开（星云）里五指捏合缩小、五指张开放大。
+        // v17.11.0: 散开（星云）与比心（爱心）共用同一套五指缩放：
         // 用五个指尖的聚拢程度（tipSpread）驱动镜头：
         //   五指全部捏到一起（tipSpread 小）→ 镜头拉远到 maxZ（画面缩小）；
         //   五指张开（tipSpread 大）→ 镜头推近到 minZ（画面放大）。
         // 不再上下移动手心；握拳/比心期间保持当前缩放，不会误触发或累计形态切换。
+        // 爱心形态也使用这套五指捏合缩小、五指张开放大，效果与星云完全一致。
         const SCATTER_PINCH_ZOOM_TUNING = Object.freeze({
             pinchSpread: 0.30,   // 五指尖捏合：画面缩到最小
             openSpread: 0.52,    // 五指张开：画面放到最大
@@ -1677,7 +1681,7 @@ window.addEventListener('keydown', (e) => {
             const oneHand = (!!m1) !== (!!m2);
             const hm = oneHand ? (m1 || m2) : null;
             const lm = oneHand ? (m1 ? lm1 : lm2) : null;
-            const eligible = STATE.mode === 'SCATTER' && !STATE.dragging
+            const eligible = (STATE.mode === 'SCATTER' || STATE.mode === 'HEART') && !STATE.dragging
                 && oneHand && !!hm && !!lm && lm.length >= 21;
             if (!eligible) { resetScatterPinchZoomState(s); return false; }
             // 握拳（切回圣诞树）与比心（切去爱心）期间保持当前缩放。
@@ -2132,7 +2136,7 @@ window.addEventListener('keydown', (e) => {
             const fingerHeart=(m1&&m1.fingerHeart)||(m2&&m2.fingerHeart);
             const panning=STATE.mode==='GALAXY'&&galaxyPanState.active&&(performance.now()-galaxyPanState.lastMoveAt<260);
             const singleOpenPalm=STATE.mode==='GALAXY'&&((!!m1)!==(!!m2))&&!!((m1&&m1.open&&m1.palmFacing)||(m2&&m2.open&&m2.palmFacing));
-            const scatterZone=STATE.mode==='SCATTER'?scatterPinchZoomState.zone:'';
+            const scatterZone=(STATE.mode==='SCATTER'||STATE.mode==='HEART')?scatterPinchZoomState.zone:'';
             if(swipeMoving)text='☝ 左右滑动换照片';
             else if((STATE.mode==='FOCUS'||STATE.mode==='GALAXY')&&swipePose&&(!fingerHeart||STATE.mode==='FOCUS'))text='☝ 食指左右滑';
             else if(panning)text='✋ 手心上下左右移画面';
@@ -2223,7 +2227,8 @@ window.addEventListener('keydown', (e) => {
             else if(command==='PINCH_START'){if(canPinchGrabPhoto(m1,m2))beginDrag();}
             else if(command==='PINCH_END'){if(STATE.dragging)endDrag(true);}
             // v17.7: 双手开合 = 星河模式里推拉镜头（双手张开拉近，收拢推远）
-            // v17.7.5: 爱心模式也支持放大 —— 双手都捏合后拉开/收拢即可缩放（单手张手仍用于移动爱心）
+            // v17.7.5: 爱心模式也支持放大 —— 双手都捏合后拉开/收拢即可缩放；
+            // v17.11.0: 单手五指捏合缩小 / 张开放大与星云共用（见 updateScatterPinchZoom）。
             // v17.8.0: 星河的普通张手缩放只看左右手距，避免单手上下平移画面时误触缩放。
             if(m1&&m2&&(STATE.mode==='GALAXY'||STATE.mode==='HEART')){
                 const openHandSpan=Math.abs(lm1[0].x-lm2[0].x);
