@@ -322,48 +322,63 @@
         </div><script id="app-bootstrap">
         (function () {
             var appFile = 'vendor/app.v17.18.0.js';
-            var sources = [
+            var fast = [
                 'https://cdn.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@main/' + appFile,
-                'https://gcore.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@main/' + appFile,
-                './' + appFile
+                'https://gcore.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@main/' + appFile
             ];
-            var index = 0, finished = false;
+            var localSrc = './' + appFile;
+            var started = {}, scripts = [], finished = false, hedgeTimer = 0, failTimer = 0;
             function setLoader(text) {
                 var el = document.querySelector('#loader .loader-text');
                 if (el) el.textContent = text;
             }
-            function loadNext() {
-                if (finished || index >= sources.length) return;
-                var src = sources[index++];
+            function finish(keep) {
+                if (finished) return;
+                finished = true;
+                if (hedgeTimer) clearTimeout(hedgeTimer);
+                if (failTimer) clearTimeout(failTimer);
+                scripts.forEach(function (s) {
+                    if (s !== keep && s.parentNode) s.parentNode.removeChild(s);
+                });
+            }
+            function startLocal() {
+                if (finished || started[localSrc]) return;
+                if (hedgeTimer) { clearTimeout(hedgeTimer); hedgeTimer = 0; }
+                if (failTimer) { clearTimeout(failTimer); failTimer = 0; }
+                setLoader('切换本站线路…');
+                start(localSrc, true);
+            }
+            function start(src, isLocal) {
+                if (finished || started[src]) return;
+                started[src] = true;
                 var script = document.createElement('script');
                 var settled = false;
-                var isLast = index === sources.length;
-                var timer = isLast ? 0 : setTimeout(function () {
-                    if (settled) return;
-                    settled = true;
-                    script.onload = script.onerror = null;
-                    if (script.parentNode) script.parentNode.removeChild(script);
-                    setLoader('切换加速线路 ' + (index + 1) + '/' + sources.length + '…');
-                    loadNext();
-                }, index === 1 ? 8000 : 6000);
+                scripts.push(script);
                 script.async = true;
                 script.src = src;
                 script.onload = function () {
                     if (settled) return;
                     settled = true;
-                    if (timer) clearTimeout(timer);
-                    finished = true;
+                    finish(script);
                 };
                 script.onerror = function () {
                     if (settled) return;
                     settled = true;
-                    if (timer) clearTimeout(timer);
                     if (script.parentNode) script.parentNode.removeChild(script);
-                    setLoader(index < sources.length ? '切换加速线路 ' + (index + 1) + '/' + sources.length + '…' : '加载失败，请刷新重试');
-                    loadNext();
+                    if (finished) return;
+                    if (isLocal) { setLoader('加载失败，请刷新重试'); return; }
+                    var next = fast.filter(function (u) { return !started[u]; })[0];
+                    if (next) { setLoader('切换加速线路…'); start(next, false); }
+                    else startLocal();
                 };
                 document.head.appendChild(script);
             }
-            loadNext();
+            start(fast[0], false);
+            hedgeTimer = setTimeout(function () {
+                if (!finished && !started[fast[1]]) start(fast[1], false);
+            }, 4500);
+            failTimer = setTimeout(function () {
+                if (!finished) startLocal();
+            }, 11000);
         })();
         </script></body></html>
