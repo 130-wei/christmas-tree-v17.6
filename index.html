@@ -322,10 +322,10 @@
         </div><script id="app-bootstrap">
         (function () {
             var appFile = 'vendor/app.v17.18.0.js';
-var appVer = '17.24';
+var appVer = '17.25';
             var fast = [
-'https://cdn.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@777c23e/' + appFile + '?v=' + appVer,
-'https://gcore.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@777c23e/' + appFile + '?v=' + appVer
+'https://cdn.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@f3bf2d53c884790d66a2749a7c9203f21e1f18e5/' + appFile + '?v=' + appVer,
+'https://gcore.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@f3bf2d53c884790d66a2749a7c9203f21e1f18e5/' + appFile + '?v=' + appVer
             ];
             var localSrc = './' + appFile;
             var started = {}, scripts = [], finished = false, hedgeTimer = 0, failTimer = 0;
@@ -376,7 +376,7 @@ var appVer = '17.24';
             }
             start(fast[0], false);
             hedgeTimer = setTimeout(function () {
-                if (!finished && !started[fast[1]]) start(fast[1], false);
+                if (!finished && fast[1] && !started[fast[1]]) start(fast[1], false);
             }, 4500);
             failTimer = setTimeout(function () {
                 if (!finished) startLocal();
