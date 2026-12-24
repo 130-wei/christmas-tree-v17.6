@@ -188,7 +188,10 @@ class HandCamera {
     this.warmReady = false;
     this.model = null;
     this.stream = null;
-    this.assets = new URL('./vendor/tasks-vision/', document.baseURI).href;
+    this.assets = [
+      'https://cdn.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@main/vendor/tasks-vision/',
+      new URL('./vendor/tasks-vision/', document.baseURI).href,
+    ];
   }
   report(state, text) {
     this.state = state;
