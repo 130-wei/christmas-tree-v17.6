@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#091321" />
-    <meta name="application-version" content="17.37.0" />
+    <meta name="application-version" content="17.38.0" />
     <meta name="description" content="在雪夜拾一捧星屑，把一棵会化作星河的圣诞树送给朋友。" />
-    <title>Grand Luxury Tree v17.37 · 雪夜拾光</title>
+    <title>Grand Luxury Tree v17.38 · 雪夜拾光</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
     <link
@@ -26,8 +26,8 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg==" />
     <link rel="preload" href="./assets/tree-type/display-subset.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./assets/star-type/guide.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./night-v5/bundle.css?v=17.37.0" />
-    <script defer src="./night-v5/bundle.js?v=17.37.0"></script>
+    <link rel="stylesheet" href="./night-v5/bundle.css?v=17.38.0" />
+    <script defer src="./night-v5/bundle.js?v=17.38.0"></script>
   </head>
   <body>
     <main class="room">
@@ -76,6 +76,8 @@
           <button id="edit-tree" class="link-button" type="button">继续选色</button>
           <button id="replay-tree" class="link-button" type="button">重看成树</button>
           <button id="open-galaxy" class="link-button" type="button" aria-pressed="false">展开星河</button>
+          <button id="hang-photo" class="link-button" type="button">挂照片</button>
+          <button id="unhang-photo" class="link-button" type="button" hidden>取下照片</button>
           <a id="classic-link" class="link-button" href="./legacy.html">经典版 v17.30 ↗</a>
           <button id="send-tree" class="action" type="button">
             送给朋友 <span class="arrow" aria-hidden="true">↗</span>
@@ -127,6 +129,7 @@
         </div>
       </dialog>
       <input id="galaxy-photo" type="file" accept="image/*" hidden />
+      <input id="tree-photos" type="file" accept="image/*" multiple hidden />
       <noscript>请开启浏览器的 JavaScript 来点亮这棵光树。</noscript>
     </main>
   </body>
