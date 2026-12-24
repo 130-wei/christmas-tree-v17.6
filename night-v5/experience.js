@@ -99,7 +99,17 @@ class ChristmasEve {
     }
     this.resizeWatcher = new ResizeObserver(() => this.resize());
     this.resizeWatcher.observe(this.stage);
+    this.scheduleHandWarmup();
     requestAnimationFrame((now) => this.frame(now));
+  }
+  scheduleHandWarmup() {
+    const warm = () => this.camera.warmup?.();
+    const schedule = () => {
+      if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 1200 });
+      else setTimeout(warm, 500);
+    };
+    if (document.readyState !== 'loading') schedule();
+    else document.addEventListener('DOMContentLoaded', schedule, { once: true });
   }
   now() {
     return (performance.now() - this.start) / 1000;

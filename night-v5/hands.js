@@ -182,6 +182,10 @@ class HandCamera {
     this.run = 0;
     this.frameRequest = 0;
     this.worker = null;
+    this.workerReady = false;
+    this.warmWorker = null;
+    this.warmPromise = null;
+    this.warmReady = false;
     this.model = null;
     this.stream = null;
     this.assets = new URL('./vendor/tasks-vision/', document.baseURI).href;
@@ -195,6 +199,36 @@ class HandCamera {
   }
   found() {
     if (this.state !== 'off') this.report('tracked', '已识别到手');
+  }
+  warmup() {
+    if (this.warmWorker || this.warmPromise) return;
+    if (!window.Worker || !window.createImageBitmap || !window.OffscreenCanvas) return;
+    this.warmPromise = new Promise((resolve) => {
+      let settled = false,
+        worker;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        this.warmReady = ok;
+        if (!ok) {
+          worker?.terminate();
+          if (this.warmWorker === worker) this.warmWorker = null;
+        }
+        resolve(ok);
+      };
+      try {
+        worker = new Worker(new URL('./night-v5/hand-worker.js', document.baseURI));
+        this.warmWorker = worker;
+        worker.onmessage = (e) => {
+          if (e.data?.kind === 'ready') finish(true);
+          else if (e.data?.kind === 'unavailable') finish(false);
+        };
+        worker.onerror = () => finish(false);
+        worker.postMessage({ kind: 'init', assets: this.assets });
+      } catch {
+        finish(false);
+      }
+    });
   }
   async start() {
     if (this.state !== 'off') return;
@@ -261,7 +295,10 @@ class HandCamera {
     if (this.state === 'preview' && this.stream) return this.startRecognition(this.run);
   }
   async startRecognition(run) {
-    this.report('loading', '正在载入本机手势识别');
+    this.report(
+      'loading',
+      this.warmReady ? '手势模型已预热，正在接通识别' : '正在载入本机手势识别'
+    );
     try {
       let workerReady = false;
       if (window.Worker && window.createImageBitmap && window.OffscreenCanvas)
@@ -280,8 +317,7 @@ class HandCamera {
   }
   previewOnly() {
     cancelAnimationFrame(this.frameRequest);
-    this.worker?.terminate();
-    this.worker = null;
+    this.releaseWorker();
     this.model?.close();
     this.model = null;
     this.pending = false;
@@ -298,60 +334,65 @@ class HandCamera {
     this.model = model;
   }
   workerSetup(run) {
-    return new Promise((resolve) => {
-      let settled = false,
-        worker;
-      const finish = (ok) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        this.cancelInit = null;
-        if (!ok) {
-          worker?.terminate();
-          if (this.worker === worker) this.worker = null;
-        }
-        resolve(ok);
-      };
-      const timeout = setTimeout(() => finish(false), 9000);
-      this.cancelInit = () => finish(false);
-      try {
-        worker = new Worker(new URL('./night-v5/hand-worker.js', document.baseURI));
-        this.worker = worker;
-        worker.onmessage = (e) => {
-          if (run !== this.run) return;
-          const msg = e.data;
-          if (msg.kind === 'ready') {
-            finish(true);
-            return;
-          }
-          if (msg.kind === 'unavailable') {
-            if (!settled) finish(false);
-            else this.useMainAfterWorker(run);
-          } else if (msg.kind === 'hand') {
-            this.pending = false;
-            this.gestures.accept(
-              msg.landmarks,
-              msg.time,
-              this.video.videoWidth,
-              this.video.videoHeight,
-              msg.world
-            );
-          }
-        };
-        worker.onerror = () => {
-          if (!settled) finish(false);
-          else this.useMainAfterWorker(run);
-        };
-        worker.postMessage({ kind: 'init', assets: this.assets });
-      } catch {
-        finish(false);
+    return (async () => {
+      if (!this.warmWorker) this.warmup();
+      if (!this.warmWorker || !this.warmPromise) return false;
+      const worker = this.warmWorker;
+      const ready = await this.warmPromise;
+      if (run !== this.run) return false;
+      if (!ready) {
+        if (this.warmWorker === worker) this.warmWorker = null;
+        return false;
       }
-    });
+      this.worker = worker;
+      this.warmWorker = null;
+      this.workerReady = true;
+      this.attachWorker(worker, run);
+      return true;
+    })();
+  }
+  attachWorker(worker, run) {
+    worker.onmessage = (e) => {
+      if (run !== this.run || this.worker !== worker) return;
+      const msg = e.data;
+      if (msg.kind === 'unavailable') {
+        this.useMainAfterWorker(run);
+        return;
+      }
+      if (msg.kind !== 'hand') return;
+      this.pending = false;
+      this.gestures.accept(
+        msg.landmarks,
+        msg.time,
+        this.video.videoWidth,
+        this.video.videoHeight,
+        msg.world
+      );
+    };
+    worker.onerror = () => {
+      if (run !== this.run || this.worker !== worker) return;
+      this.useMainAfterWorker(run);
+    };
+  }
+  releaseWorker() {
+    const worker = this.worker;
+    if (!worker) return;
+    worker.onmessage = null;
+    worker.onerror = null;
+    if (this.workerReady) {
+      this.warmWorker = worker;
+      this.warmPromise = Promise.resolve(true);
+      this.warmReady = true;
+    } else {
+      worker.terminate();
+      if (this.warmWorker === worker) this.warmWorker = null;
+    }
+    this.worker = null;
+    this.workerReady = false;
   }
   async useMainAfterWorker(run) {
     if (!this.worker || run !== this.run) return;
-    this.worker.terminate();
-    this.worker = null;
+    this.releaseWorker();
     this.pending = true;
     try {
       await this.mainSetup(run);
@@ -408,8 +449,7 @@ class HandCamera {
     cancelAnimationFrame(this.frameRequest);
     this.cancelInit?.();
     this.cancelInit = null;
-    this.worker?.terminate();
-    this.worker = null;
+    this.releaseWorker();
     this.model?.close();
     this.model = null;
     this.stream?.getTracks().forEach((t) => t.stop());
