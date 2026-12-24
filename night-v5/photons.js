@@ -24,23 +24,32 @@ function createPhotonCloud() {
       r = (.006 + .29 * Math.pow(y, .96)) * Math.sqrt(rand());
     }
     if (y < .058) r *= .32 + .68 * Night.smooth(0,.058,y);
-    // Light-root: close the bottom of the silhouette into a sparse, tapering
- // particle tail that converges to a single tip, so the tree no longer ends
- // on a cut-off edge. Same particles, same palette, same motion.
-    if (y > .84) {
-      const t = Night.clamp((y - .84) / .16, 0, 1);
-      if (rand() < .04 + .96 * Math.pow(1 - t, 2.6)) {
-        r *= .025 + .975 * Math.pow(1 - t, 1.7);
+    // Bark-root (v17.36): below the skirt the particles gather into a narrow
+    // brown trunk that stands in the base glow, like a real cut tree, instead
+    // of a tapering cone. The count, buffers and every gesture mode stay
+    // exactly as they were.
+    let trunk = false;
+    if (y > .82) {
+      if (rand() < .25) {
+        trunk = true;
+        y = .822 + .17 * rand();
+        r = (.068 - .023 * (y - .822) / .17) * (.22 + .78 * Math.sqrt(rand()));
       } else {
-        // Recycle culled tail points into the canopy so the total count,
-        // buffers and all gesture modes stay exactly as they were.
-        y = .058 + .78 * Math.pow(rand(), .9);
+        // Recycle the rest into the canopy above the skirt.
+        y = .058 + .74 * Math.pow(rand(), .9);
         r = (.006 + .29 * Math.pow(y, .96)) * (0.10 + .92 * Math.pow(rand(), .485));
       }
     }
     points[i] = r * Math.cos(a);
     points[i + 1] = Night.clamp(y, 0.005, 1.008);
     points[i + 2] = r * Math.sin(a);
+    if (trunk) {
+      // The canopy angle is quantised into branch arms; the trunk needs a
+      // free angle or it would collapse onto a few narrow spokes.
+      const ta = rand() * Night.tau;
+      points[i] = r * Math.cos(ta);
+      points[i + 2] = r * Math.sin(ta);
+    }
     points[i + 3] = rand();
     points[i + 4] = rand();
     points[i + 5] = rand();
@@ -214,6 +223,12 @@ ${fallingDustVertex}
   vHue=mix(champagne,mix(champagne,pigment,richness),tinted);
   if(berry>0.&&selection>=total-berry&&tinted>.5)vHue=mix(champagne,uPalette[8],.87+.13*smoothstep(.1,.85,total));
   vHue=mix(vHue,vec3(1.,.985,.94),smoothstep(.90,1.,aFlair.y)*(.41-.26*tinted*total));
+  // Bark-root (v17.36): the column under the skirt takes warm bark tones and
+  // melts into the golden base light at its foot.
+  float bark=smoothstep(.816,.838,y);
+  vec3 barkTone=mix(vec3(.45,.27,.13),vec3(.80,.51,.27),.55*aFlair.z+.45*aFlair.w);
+  barkTone=mix(barkTone,vec3(1.,.74,.38),smoothstep(.942,.992,y));
+  vHue=mix(vHue,barkTone,bark);
   float twinkle=.73+.27*sin(uTime*(.65+2.0*aPose.w)+phase*3.);
   float facets=pow(.5+.5*sin(uTime*2.21+phase*12.+y*48.),9.);
   twinkle+=facets*.77*smoothstep(.65,1.,aFlair.y);
@@ -225,6 +240,7 @@ ${fallingDustVertex}
   float bead=(1.-base)*sin(q*3.14159);
   vHue=mix(vHue,vec3(1.,.94,.77),bead*.35);
   vLight=envelope*twinkle*front*(.85+aFlair.z*.48+wave*1.20+bead*1.25+pulse*1.18)*(1.23+.08*bloom)*(1.-.74*hush*(1.-q));
+  vLight*=1.+.42*bark;
   vHue=mix(vHue,vec3(1.,.86,.58),pulse*.43);
   if(uScatter>.001){
     float glowTime=uOrbit.x;
@@ -245,6 +261,7 @@ ${fallingDustVertex}
   vFlare=step(.983,aFlair.y);
   float s=1.13+pow(aFlair.y,2.)*2.11+pow(aFlair.y,40.)*6.3+pow(aFlair.y,195.)*8.;
   s*=1.06-.075*bloom+.23*pulse; s=mix(s,(1.36+layer*1.42+pow(aFlair.y,18.)*3.1+pow(aFlair.y,120.)*6.8)*(1.+galacticDepth*.34),driftOut);
+  s*=1.+.28*bark;
   if(uHalo>.5){s=13.+aFlair.z*27.;vLight*=(.026+.035*aFlair.z)*(1.-driftOut*.44);vFlare=0.;}
   if (uDive.w>0.) {
     float blur=smoothstep(2.1,5.2,focus.x);
