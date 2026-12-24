@@ -117,21 +117,29 @@ class ChristmasEve {
   restore() {
     try {
       let data;
+      const freshTree = new URLSearchParams(location.search).get('new') === '1';
       if (this.example) {
         let previous;
         try { previous = sessionStorage.getItem(this.draftKey); } catch {}
         data = previous ? JSON.parse(previous) : {
           ...TreeLetter.unpack(JSON.parse(this.example.textContent)), stage:'complete', crowned:true
         };
-      } else data = JSON.parse(
-        sessionStorage.getItem(this.draftKey) ??
-          sessionStorage.getItem('christmas-eve-light-06') ??
-          sessionStorage.getItem('christmas-eve-light-05') ??
-          sessionStorage.getItem('christmas-eve-light-04') ??
-          sessionStorage.getItem('christmas-eve-light-03') ??
-          sessionStorage.getItem('christmas-eve-light-02') ??
-          'null'
-      );
+      } else {
+        data = JSON.parse(
+          sessionStorage.getItem(this.draftKey) ??
+            sessionStorage.getItem('christmas-eve-light-06') ??
+            sessionStorage.getItem('christmas-eve-light-05') ??
+            sessionStorage.getItem('christmas-eve-light-04') ??
+            sessionStorage.getItem('christmas-eve-light-03') ??
+            sessionStorage.getItem('christmas-eve-light-02') ??
+            'null'
+        );
+        // A finished tree is remembered per browser, so a fresh tab opens
+        // with the lit tree and every gesture ready, like the showcase video.
+        if (!data && !freshTree) {
+          try { data = JSON.parse(localStorage.getItem(this.draftKey + '-memory') || 'null'); } catch {}
+        }
+      }
       if (!data) return;
       this.drops = (data.drops || [])
         .filter((d) => Night.palette[d.color] && Number.isFinite(d.y) && d.from)
@@ -159,25 +167,28 @@ class ChristmasEve {
     }
   }
   save() {
+    const draft = JSON.stringify({
+      drops: this.drops,
+      ornaments: this.ornaments,
+      crowned: this.made || !!this.crown,
+      stage: ['forming', 'complete'].includes(this.phase) ? 'complete' : this.phase,
+      tone: this.tone,
+      angle: this.angle,
+      fields: this.fields,
+      galaxyMode: this.galaxyMode,
+      photo: this.photo,
+    });
+    let saved = false;
     try {
-      sessionStorage.setItem(
-        this.draftKey,
-        JSON.stringify({
-          drops: this.drops,
-          ornaments: this.ornaments,
-          crowned: this.made || !!this.crown,
-          stage: ['forming', 'complete'].includes(this.phase) ? 'complete' : this.phase,
-          tone: this.tone,
-          angle: this.angle,
-          fields: this.fields,
-          galaxyMode: this.galaxyMode,
-          photo: this.photo,
-        })
-      );
-      return true;
-    } catch {
-      return false;
+      sessionStorage.setItem(this.draftKey, draft);
+      saved = true;
+    } catch {}
+    // Mirror finished trees into localStorage so new tabs open with the lit
+    // tree and every gesture ready, like the showcase video.
+    if (!saved || ['forming', 'complete'].includes(this.phase) || this.made || this.crown) {
+      try { localStorage.setItem(this.draftKey + '-memory', draft); } catch {}
     }
+    return saved;
   }
   buildItems() {
     this.labels = new Map();
@@ -576,6 +587,15 @@ class ChristmasEve {
   }
   readPalm(open, closed, p, now, pinching) {
     if (this.phase !== 'complete' || this.dialog.open || this.mouse || this.held) {
+      // The galaxy gestures need the finished tree. Instead of staying silent,
+      // guide the player to light the tree when they try those poses early.
+      if (this.phase !== 'complete' && !this.dialog.open && (open || closed)) {
+        this.palmGuide ??= now;
+        if (now - this.palmGuide >= 700 && now - (this.palmGuideNote || -Infinity) >= 3200) {
+          this.palmGuideNote = now;
+          this.note('先点亮圣诞树：捏星上树、点亮顶星，随后聚合/散开等全部手势都会解锁。', '手势即将就绪');
+        }
+      } else if (!open && !closed) this.palmGuide = null;
       this.palmRest = null;
       this.closeSince = null;
       return false;
@@ -924,7 +944,7 @@ class ChristmasEve {
     if (this.phase === 'crown') this.el('next-stage').hidden = !!this.held;
     let line =
       {
-        gather: cam ? '捏起星屑，在树身松手。选好后，捏树尖的星选顶星。' : '靠近星屑看颜色，轻点或拖向树身。',
+        gather: cam ? '捏起星屑放上树身；捏树尖顶星点亮圣诞树，解锁全部手势。' : '靠近星屑看颜色，轻点或拖向树身。',
         crown: cam ? '捏住喜欢的彩星，移到树上松手。轻捏一下也会自动归位。' : '将任意一颗彩星拖到树上，或直接点亮它。',
         forming: '',
         complete: this.expanded

@@ -435,12 +435,15 @@ class HandCamera {
     } else if (this.model) {
       try {
         const result = this.model.detectForVideo(v, now);
+        const hand = chooseTrackedHand(result.landmarks, this.lastWrist);
+        this.lastWrist = hand ? { x: hand[0].x, y: hand[0].y } : null;
+        const index = hand ? result.landmarks.indexOf(hand) : -1;
         this.gestures.accept(
-          result.landmarks[0],
+          hand,
           now,
           v.videoWidth,
           v.videoHeight,
-          result.worldLandmarks?.[0]
+          index >= 0 ? result.worldLandmarks?.[index] : null
         );
       } catch {
         this.previewOnly();
