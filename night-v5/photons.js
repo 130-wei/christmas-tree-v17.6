@@ -30,10 +30,10 @@ function createPhotonCloud() {
     // exactly as they were.
     let trunk = false;
     if (y > .82) {
-      if (rand() < .25) {
+      if (rand() < .07) {
         trunk = true;
         y = .822 + .17 * rand();
-        r = (.068 - .023 * (y - .822) / .17) * (.22 + .78 * Math.sqrt(rand()));
+        r = (.034 - .0115 * (y - .822) / .17) * (.22 + .78 * Math.sqrt(rand()));
       } else {
         // Recycle the rest into the canopy above the skirt.
         y = .058 + .74 * Math.pow(rand(), .9);
