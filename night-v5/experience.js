@@ -10,6 +10,8 @@ class ChristmasEve {
     this.photo = '';
     this.photoTicket = 0;
     this.photoPending = false;
+    this.treePhotos = [];
+    this.treePhotoPending = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -86,6 +88,7 @@ class ChristmasEve {
       ? (film ? 'christmas-sky-film-11' : 'christmas-sky-trial-11')
       : 'christmas-eve-light-11';
     this.restore();
+    this.scene.setTreePhotos(this.treePhotos);
     this.bind();
     this.resize();
     this.sync();
@@ -148,6 +151,10 @@ class ChristmasEve {
       this.galaxyMode = data.galaxyMode === 'constellation' ? 'constellation' : 'meteor';
       if (typeof data.photo === 'string' && data.photo.startsWith('data:image/jpeg;base64,'))
         this.photo = data.photo;
+      if (Array.isArray(data.treePhotos))
+        this.treePhotos = data.treePhotos
+          .filter((p) => typeof p === 'string' && p.startsWith('data:image/jpeg;base64,'))
+          .slice(0, treePhotoSpots.length);
       this.made = !!data.crowned;
       // Continue a legacy draft at its next step. Keep the old keepsakes in
       // the artwork and its serialized letter without offering a new round.
@@ -177,6 +184,7 @@ class ChristmasEve {
       fields: this.fields,
       galaxyMode: this.galaxyMode,
       photo: this.photo,
+      treePhotos: this.treePhotos,
     });
     let saved = false;
     try {
@@ -319,6 +327,61 @@ class ChristmasEve {
     this.el('replay-tree').addEventListener('click', () => {
       if (this.phase === 'complete') this.beginFormation();
     });
+    this.el('hang-photo').addEventListener('click', () => {
+      if (this.treePhotoPending) return;
+      const room = treePhotoSpots.length - this.treePhotos.length;
+      if (room <= 0) {
+        this.note('树上的相框已经挂满，可以先取下一张再换新的。');
+        return;
+      }
+      this.el('tree-photos').click();
+    });
+    this.el('unhang-photo').addEventListener('click', () => {
+      if (this.treePhotoPending || !this.treePhotos.length) return;
+      this.treePhotos.pop();
+      this.scene.setTreePhotos(this.treePhotos);
+      this.updateTreePhotoButtons();
+      const saved = this.save();
+      this.note(saved ? '已取下一张树上的照片。' : '浏览器未能暂存修改。');
+    });
+    this.el('tree-photos').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
+      const room = treePhotoSpots.length - this.treePhotos.length;
+      if (room <= 0) {
+        this.note('树上的相框已经挂满，可以先取下一张再换新的。');
+        return;
+      }
+      this.treePhotoPending = true;
+      this.updateTreePhotoButtons();
+      let added = 0;
+      let failed = 0;
+      try {
+        for (const file of files.slice(0, room)) {
+          try {
+            this.treePhotos.push(await GalaxyExperience.readPhoto(file));
+            added++;
+          } catch {
+            failed++;
+          }
+        }
+        this.treePhotos = this.treePhotos.slice(0, treePhotoSpots.length);
+        if (added) this.scene.setTreePhotos(this.treePhotos);
+      } finally {
+        this.treePhotoPending = false;
+        this.updateTreePhotoButtons();
+        if (added) {
+          const saved = this.save();
+          this.note(
+            (saved ? `已把 ${added} 张照片挂上圣诞树。` : '浏览器未能暂存照片，仅本次查看。') +
+              (failed ? `有 ${failed} 张图片无法打开。` : '')
+          );
+        } else if (failed) {
+          this.note('这些图片暂时无法打开，请换几张再试。');
+        }
+      }
+    });
     for (const button of document.querySelectorAll('[data-photo-pick]'))
       button.addEventListener('click', () => this.el('galaxy-photo').click());
     for (const button of document.querySelectorAll('[data-photo-remove]'))
@@ -431,6 +494,16 @@ class ChristmasEve {
     thumbnail.hidden = !this.photo;
     for (const id of ['save-html', 'preview-letter'])
       this.el(id).disabled = this.photoPending || !!this.saving;
+  }
+  updateTreePhotoButtons() {
+    const hang = this.el('hang-photo');
+    hang.textContent = this.treePhotoPending
+      ? '正在挂照片…'
+      : this.treePhotos.length
+        ? this.treePhotos.length >= treePhotoSpots.length ? '相框已挂满' : '再加照片'
+        : '挂照片';
+    hang.disabled = this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
+    this.el('unhang-photo').hidden = !this.treePhotos.length || this.treePhotoPending;
   }
   photoStatus(text) {
     if (this.dialog.open) this.el('export-status').textContent = text;
@@ -936,6 +1009,7 @@ class ChristmasEve {
     this.el('open-galaxy').textContent = this.expanded ? '收拢光树' : '展开星河';
     this.el('open-galaxy').setAttribute('aria-pressed', String(this.expanded));
     this.updateGiftOptions();
+    this.updateTreePhotoButtons();
     this.refreshHint();
   }
   refreshHint() {

@@ -3711,6 +3711,25 @@ function drawKeepsake(ctx, x, y, r, id, opacity = 1, tilt = 0) {
   ctx.drawImage(tile, (-r * 56) / 26, (-r * 56) / 26, (r * 112) / 26, (r * 112) / 26);
   ctx.restore();
 }
+// Tree photos hang like little ivory keepsakes from the branch tips. The
+// spots stay in tree space so every screen size gets the same composition.
+const treePhotoSpots = [
+  { l: .39, s: .74, tilt: .045 },
+  { l: .34, s: -.78, tilt: -.05 },
+  { l: .53, s: .60, tilt: -.035 },
+  { l: .48, s: -.64, tilt: .04 },
+  { l: .66, s: .50, tilt: .03 },
+  { l: .61, s: -.55, tilt: -.04 },
+];
+function photoCardPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 class SnowScene {
   constructor(background, tree, air) {
     this.background = background;
@@ -3736,6 +3755,7 @@ class SnowScene {
       v: rand(),
     }));
     this.groundStars = makeGroundStars();
+    this.photoTiles = [];
     this.streaks = Array.from({ length: 104 }, () => ({
       x: rand(),
       y: rand(),
@@ -4013,6 +4033,81 @@ class SnowScene {
   burst(s, fire) {
     drawSkyFire(this.ctx, this.box, s, fire);
   }
+  setTreePhotos(photos) {
+    this.photoTiles = (Array.isArray(photos) ? photos : []).slice(0, treePhotoSpots.length).map((src) => {
+      const tile = { img: new Image(), ready: false };
+      tile.img.onload = () => { tile.ready = true; };
+      tile.img.src = src;
+      return tile;
+    });
+  }
+  drawTreePhotos(ctx, b, s) {
+    const tiles = this.photoTiles;
+    if (!tiles.length) return;
+    const fade = (1 - (s.scatter || 0)) * Night.smooth(.62, .93, s.growth) * (1 - (b.camera?.dive || 0));
+    if (fade <= 0.015) return;
+    const { cx, top, tall } = b;
+    const unit = Night.clamp(tall / 600, 0.74, 1.52);
+    const width = tall * .078;
+    const height = width * 1.26;
+    const cord = height * .20;
+    const inset = width * .085;
+    for (let i = 0; i < Math.min(tiles.length, treePhotoSpots.length); i++) {
+      const tile = tiles[i];
+      if (!tile.ready || !tile.img.naturalWidth) continue;
+      const spot = treePhotoSpots[i];
+      const radius = (0.019 + 0.323 * spot.l) * tall * (b.xScale || 1) * (b.spread || 1);
+      const bx = cx + spot.s * radius;
+      const by = top + spot.l * tall + radius * .14;
+      const swing = Math.sin(s.time * (.82 + i * .055) + i * 1.9) * .042 + spot.tilt;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(swing);
+      ctx.globalAlpha = fade;
+      // A soft halo keeps the card reading as part of the light tree.
+      ctx.globalCompositeOperation = 'lighter';
+      Night.mote(ctx, 0, cord + height * .5, width * 1.5, Night.pearl, .085 * fade);
+      ctx.globalCompositeOperation = 'source-over';
+      // Gold cord from the branch down to the card, with a star hanger.
+      ctx.strokeStyle = 'rgba(232,203,143,.9)';
+      ctx.lineWidth = Math.max(1, unit * .9);
+      ctx.beginPath();
+      ctx.moveTo(0, -unit * 2);
+      ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
+      ctx.stroke();
+      Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * fade, .18);
+      // Ivory keepsake card with a polaroid chin.
+      ctx.shadowColor = 'rgba(6,12,26,.55)';
+      ctx.shadowBlur = unit * 7;
+      ctx.shadowOffsetY = unit * 2.2;
+      const grad = ctx.createLinearGradient(0, cord, 0, cord + height);
+      grad.addColorStop(0, '#f8f2e3');
+      grad.addColorStop(1, '#e8dec7');
+      ctx.fillStyle = grad;
+      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = 'rgba(199,180,141,.85)';
+      ctx.lineWidth = unit * .8;
+      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      ctx.stroke();
+      // The photo itself, cover-fit and clipped to the inner window.
+      const iw = width - inset * 2;
+      const ih = height - inset - height * .17;
+      ctx.save();
+      photoCardPath(ctx, -iw / 2, cord + inset, iw, ih, unit * 1.2);
+      ctx.clip();
+      const ar = tile.img.naturalWidth / tile.img.naturalHeight;
+      let dw = iw, dh = ih;
+      if (ar > iw / ih) dh = iw / ar;
+      else dw = ih * ar;
+      ctx.drawImage(tile.img, -dw / 2, cord + inset + (ih - dh) / 2, dw, dh);
+      ctx.restore();
+      ctx.restore();
+    }
+  }
   draw(state) {
     this.box.spread = 0.91 + 0.31 * Night.smooth(0.045, 0.97, state.growth);
     const { box: b, state: s } = formationView(this.box, state);
@@ -4073,6 +4168,7 @@ class SnowScene {
     drawCoronation(ctx, b, s, this.dust, !this.photon.gl);
     traceSolstice(ctx,b,s,true);
     drawSettledGarland(ctx, b, s, this.dust);
+    this.drawTreePhotos(ctx, b, s);
     releaseStarlight(ctx,b,s,this.dust);
     const tone = crownTones.find((v) => v.id === s.tone)?.rgb || Night.gold;
     const waitingForCrown = !s.crown && s.items.some((m) => m.group === 'tone');
@@ -5491,6 +5587,8 @@ class ChristmasEve {
     this.photo = '';
     this.photoTicket = 0;
     this.photoPending = false;
+    this.treePhotos = [];
+    this.treePhotoPending = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -5567,6 +5665,7 @@ class ChristmasEve {
       ? (film ? 'christmas-sky-film-11' : 'christmas-sky-trial-11')
       : 'christmas-eve-light-11';
     this.restore();
+    this.scene.setTreePhotos(this.treePhotos);
     this.bind();
     this.resize();
     this.sync();
@@ -5629,6 +5728,10 @@ class ChristmasEve {
       this.galaxyMode = data.galaxyMode === 'constellation' ? 'constellation' : 'meteor';
       if (typeof data.photo === 'string' && data.photo.startsWith('data:image/jpeg;base64,'))
         this.photo = data.photo;
+      if (Array.isArray(data.treePhotos))
+        this.treePhotos = data.treePhotos
+          .filter((p) => typeof p === 'string' && p.startsWith('data:image/jpeg;base64,'))
+          .slice(0, treePhotoSpots.length);
       this.made = !!data.crowned;
       // Continue a legacy draft at its next step. Keep the old keepsakes in
       // the artwork and its serialized letter without offering a new round.
@@ -5658,6 +5761,7 @@ class ChristmasEve {
       fields: this.fields,
       galaxyMode: this.galaxyMode,
       photo: this.photo,
+      treePhotos: this.treePhotos,
     });
     let saved = false;
     try {
@@ -5800,6 +5904,61 @@ class ChristmasEve {
     this.el('replay-tree').addEventListener('click', () => {
       if (this.phase === 'complete') this.beginFormation();
     });
+    this.el('hang-photo').addEventListener('click', () => {
+      if (this.treePhotoPending) return;
+      const room = treePhotoSpots.length - this.treePhotos.length;
+      if (room <= 0) {
+        this.note('树上的相框已经挂满，可以先取下一张再换新的。');
+        return;
+      }
+      this.el('tree-photos').click();
+    });
+    this.el('unhang-photo').addEventListener('click', () => {
+      if (this.treePhotoPending || !this.treePhotos.length) return;
+      this.treePhotos.pop();
+      this.scene.setTreePhotos(this.treePhotos);
+      this.updateTreePhotoButtons();
+      const saved = this.save();
+      this.note(saved ? '已取下一张树上的照片。' : '浏览器未能暂存修改。');
+    });
+    this.el('tree-photos').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
+      const room = treePhotoSpots.length - this.treePhotos.length;
+      if (room <= 0) {
+        this.note('树上的相框已经挂满，可以先取下一张再换新的。');
+        return;
+      }
+      this.treePhotoPending = true;
+      this.updateTreePhotoButtons();
+      let added = 0;
+      let failed = 0;
+      try {
+        for (const file of files.slice(0, room)) {
+          try {
+            this.treePhotos.push(await GalaxyExperience.readPhoto(file));
+            added++;
+          } catch {
+            failed++;
+          }
+        }
+        this.treePhotos = this.treePhotos.slice(0, treePhotoSpots.length);
+        if (added) this.scene.setTreePhotos(this.treePhotos);
+      } finally {
+        this.treePhotoPending = false;
+        this.updateTreePhotoButtons();
+        if (added) {
+          const saved = this.save();
+          this.note(
+            (saved ? `已把 ${added} 张照片挂上圣诞树。` : '浏览器未能暂存照片，仅本次查看。') +
+              (failed ? `有 ${failed} 张图片无法打开。` : '')
+          );
+        } else if (failed) {
+          this.note('这些图片暂时无法打开，请换几张再试。');
+        }
+      }
+    });
     for (const button of document.querySelectorAll('[data-photo-pick]'))
       button.addEventListener('click', () => this.el('galaxy-photo').click());
     for (const button of document.querySelectorAll('[data-photo-remove]'))
@@ -5912,6 +6071,16 @@ class ChristmasEve {
     thumbnail.hidden = !this.photo;
     for (const id of ['save-html', 'preview-letter'])
       this.el(id).disabled = this.photoPending || !!this.saving;
+  }
+  updateTreePhotoButtons() {
+    const hang = this.el('hang-photo');
+    hang.textContent = this.treePhotoPending
+      ? '正在挂照片…'
+      : this.treePhotos.length
+        ? this.treePhotos.length >= treePhotoSpots.length ? '相框已挂满' : '再加照片'
+        : '挂照片';
+    hang.disabled = this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
+    this.el('unhang-photo').hidden = !this.treePhotos.length || this.treePhotoPending;
   }
   photoStatus(text) {
     if (this.dialog.open) this.el('export-status').textContent = text;
@@ -6417,6 +6586,7 @@ class ChristmasEve {
     this.el('open-galaxy').textContent = this.expanded ? '收拢光树' : '展开星河';
     this.el('open-galaxy').setAttribute('aria-pressed', String(this.expanded));
     this.updateGiftOptions();
+    this.updateTreePhotoButtons();
     this.refreshHint();
   }
   refreshHint() {
