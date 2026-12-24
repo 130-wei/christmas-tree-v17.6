@@ -24,6 +24,20 @@ function createPhotonCloud() {
       r = (.006 + .29 * Math.pow(y, .96)) * Math.sqrt(rand());
     }
     if (y < .058) r *= .32 + .68 * Night.smooth(0,.058,y);
+    // Light-root: close the bottom of the silhouette into a sparse, tapering
+ // particle tail that converges to a single tip, so the tree no longer ends
+ // on a cut-off edge. Same particles, same palette, same motion.
+    if (y > .84) {
+      const t = Night.clamp((y - .84) / .16, 0, 1);
+      if (rand() < .04 + .96 * Math.pow(1 - t, 2.6)) {
+        r *= .025 + .975 * Math.pow(1 - t, 1.7);
+      } else {
+        // Recycle culled tail points into the canopy so the total count,
+        // buffers and all gesture modes stay exactly as they were.
+        y = .058 + .78 * Math.pow(rand(), .9);
+        r = (.006 + .29 * Math.pow(y, .96)) * (0.10 + .92 * Math.pow(rand(), .485));
+      }
+    }
     points[i] = r * Math.cos(a);
     points[i + 1] = Night.clamp(y, 0.005, 1.008);
     points[i + 2] = r * Math.sin(a);
