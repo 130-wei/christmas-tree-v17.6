@@ -39,7 +39,7 @@ function describePalm(points, sx, sy, sz) {
   // 拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
   const orchidGap = distance(points[4], points[12]) / scale;
   const pinchGap = distance(points[4], points[8]) / scale;
-  const orchid = orchidGap < .46 && pinchGap > orchidGap + .05 &&
+  const orchid = orchidGap < .50 && pinchGap > orchidGap + .04 &&
     (extendedMask & 1) !== 0 &&
     ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0 || (foldedMask & 12) === 0);
   return { victory, orchid, pinch: pinchGap, folded, extended, indexFolded, spread, middle };

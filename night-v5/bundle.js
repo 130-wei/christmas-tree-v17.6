@@ -4686,7 +4686,7 @@ function describePalm(points, sx, sy, sz) {
   // 拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
   const orchidGap = distance(points[4], points[12]) / scale;
   const pinchGap = distance(points[4], points[8]) / scale;
-  const orchid = orchidGap < .46 && pinchGap > orchidGap + .05 &&
+  const orchid = orchidGap < .50 && pinchGap > orchidGap + .04 &&
     (extendedMask & 1) !== 0 &&
     ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0 || (foldedMask & 12) === 0);
   return { victory, orchid, pinch: pinchGap, folded, extended, indexFolded, spread, middle };
@@ -5931,6 +5931,7 @@ class ChristmasEve {
     this.nextOpen = 0;
     this.noCloseUntil = 0;
     this.pinchNoteAt = 0;
+    this.orchidNoteAt = 0;
     this.phase = 'gather';
     this.meteors = new MeteorField();
     this.nearMemory = null;
@@ -6579,7 +6580,18 @@ class ChristmasEve {
         const recent = this.available(this.nearMemory.id);
         if (recent && Math.hypot(pt.x - recent.x, pt.y - recent.y) < reach * 1.4) m = recent;
       }
-      if (!m) return false;
+      if (!m) {
+        const clock = performance.now();
+        if (clock - (this.orchidNoteAt || -Infinity) > 2600) {
+          this.orchidNoteAt = clock;
+          this.note(
+            this.phase === 'complete'
+              ? '已识别兰花指；当前没有可拾取的星屑，点「再点亮一棵」可重新体验。'
+              : '已识别兰花指，靠近星屑/装饰物即可拾取。'
+          );
+        }
+        return false;
+      }
       if (m.group === 'star') {
         this.quickSend(m.id);
         return true;
