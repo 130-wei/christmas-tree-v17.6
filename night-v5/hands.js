@@ -146,6 +146,11 @@ class HandGestures {
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     const palm = map(pose.middle);
     const orchid = !!pose.orchid;
+    // 状态切换手势（张掌/握拳）要求手掌完整在画面内：手滑出镜头的
+    // 过渡帧会被压成"半握"形状，不能当作散开或收拢的依据。
+    const palmCenter = pose.middle;
+    const palmInView = palmCenter.x > .08 && palmCenter.x < .92 &&
+      palmCenter.y > .07 && palmCenter.y < .93;
     // Follow a relaxed pinch as it travels. Only hold the last stable position
     // during the brief opening of the fingers, so the drop stays on target.
     const crown = !!this.cb.placingCrown?.();
@@ -155,12 +160,16 @@ class HandGestures {
     this.cb.point(focus, now);
     const victory = ratio > .52 && (pose.victory || (spatial?.victory && pose.extended===2))
       && !(spatial && spatial.extended>=3);
-    const opened = !victory && !orchid && ratio > .58 && Math.max(pose.extended, spatial?.extended || 0) >= 3;
+    const opened = palmInView && !victory && !orchid && ratio > .58 &&
+      Math.max(pose.extended, spatial?.extended || 0) >= 3;
     // A relaxed pinch often curls the other three fingers. Keep the galaxy
     // open until the index finger also folds into the palm.
     const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
-    const closed = !pinching && ((pose.folded >= 3 && pose.extended <= 1) ||
-      (spatial?.folded >= 3 && pose.extended < 2));
+    // 握拳判定收紧为"四指全部收拢、无一伸展"：手指微微半合的
+    // 过渡姿势不再被当成握拳，星河也就不会一碰就收回。
+    const closed = !pinching && !orchid && palmInView &&
+      pose.folded >= 4 && pose.extended === 0 &&
+      (!spatial || (spatial.folded >= 3 && spatial.extended <= 1));
     const galaxyIntent = !!this.cb.galaxyPose?.(
       opened && now - this.lastBurst > 900,
       closed,

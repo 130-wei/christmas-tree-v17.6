@@ -23,6 +23,7 @@ class ChristmasEve {
     this.palmRest = null;
     this.closeSince = null;
     this.nextOpen = 0;
+    this.noCloseUntil = 0;
     this.phase = 'gather';
     this.meteors = new MeteorField();
     this.nearMemory = null;
@@ -586,6 +587,8 @@ class ChristmasEve {
     else if (this.held?.source === 'hand') this.held = null;
     if (trackingGap && crownHeld && this.phase === 'crown')
       this.note('松手时没看清，再捏住一颗彩星即可。');
+    if (trackingGap && this.expanded && this.phase === 'complete')
+      this.note('手离开镜头也没关系：星河保持展开，握拳 ✊ 约半秒收回。');
     if (this.hand) this.hover = null;
     this.hand = null;
     this.target = null;
@@ -713,6 +716,9 @@ class ChristmasEve {
     this.expanded = !!open;
     this.closeSince=null;
     this.noticeUntil=0;
+    // 星河是锁定态：展开后先给手势一段安静期，张掌后自然
+    // 放松/收拢的手指过渡帧不会立刻把它收回。
+    if (open) this.noCloseUntil = performance.now() + 700;
     if (!open) this.nextOpen=performance.now()+750;
     this.el('formed-wish').hidden = true;
     this.spin = 0;
@@ -770,9 +776,13 @@ class ChristmasEve {
       if (this.lastFold === undefined || now-this.lastFold>165) this.closeSince=null;
       this.lastFold=now;
       this.closeSince ??= now;
-      if (now-this.closeSince >= 180) {
+      // 星河是锁定态：刚展开后的过渡帧不参与收拢判定，
+      // 真正的握拳也需要保持得更久才触发退出，避免误收。
+      if (now < this.noCloseUntil) return true;
+      if (now-this.closeSince >= 380) {
         this.setScatter(false);
         this.nextOpen=now+1100;
+        this.note('星河已收拢，张掌停半秒可再次展开。');
       }
       return true;
     }
@@ -1110,7 +1120,7 @@ class ChristmasEve {
         forming: '',
         complete: this.expanded
           ? cam
-            ? '挥手转动，捏住星光，松手散开，握拳收回。'
+            ? '星河保持展开，握拳约半秒收回；手离开镜头也不会收拢。'
             : '横拖转动，长按聚星，松手散开，轻点收回。'
           : cam
             ? '张掌停半秒展开星河，左右挥手转树。树旁比 V 放烟花。'
