@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#091321" />
-    <meta name="application-version" content="17.38.0" />
+  <meta name="application-version" content="17.39.0" />
     <meta name="description" content="在雪夜拾一捧星屑，把一棵会化作星河的圣诞树送给朋友。" />
-    <title>Grand Luxury Tree v17.38 · 雪夜拾光</title>
+  <title>Grand Luxury Tree v17.39 · 雪夜拾光</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
     <link
@@ -26,8 +26,8 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg==" />
     <link rel="preload" href="./assets/tree-type/display-subset.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./assets/star-type/guide.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="./night-v5/bundle.css?v=17.38.0" />
-    <script defer src="./night-v5/bundle.js?v=17.38.0"></script>
+  <link rel="stylesheet" href="./night-v5/bundle.css?v=17.39.0" />
+  <script defer src="./night-v5/bundle.js?v=17.39.0"></script>
   </head>
   <body>
     <main class="room">
@@ -77,7 +77,6 @@
           <button id="replay-tree" class="link-button" type="button">重看成树</button>
           <button id="open-galaxy" class="link-button" type="button" aria-pressed="false">展开星河</button>
           <button id="hang-photo" class="link-button" type="button">挂照片</button>
-          <button id="unhang-photo" class="link-button" type="button" hidden>取下照片</button>
           <a id="classic-link" class="link-button" href="./legacy.html">经典版 v17.30 ↗</a>
           <button id="send-tree" class="action" type="button">
             送给朋友 <span class="arrow" aria-hidden="true">↗</span>
@@ -126,6 +125,22 @@
           <a class="another-tree" href="./?new=1" target="_blank" rel="noopener">再点亮一棵 ↗</a
           ><a class="another-tree" href="./legacy.html">经典版 v17.30 ↗</a
           ><span role="status" id="export-status">保存后，朋友可以用浏览器打开收到的 HTML 文件。</span>
+        </div>
+      </dialog>
+      <dialog id="photo-board" aria-labelledby="photo-board-heading">
+        <div class="card-head">
+          <h2 id="photo-board-heading">树上照片</h2>
+          <button class="close" id="close-photo-board" type="button" aria-label="回到雪夜"></button>
+        </div>
+        <div class="photo-board-body">
+          <div id="photo-slots"></div>
+          <p class="photo-board-hint">
+            照片会做成金色相框挂上树枝；展开星河时化作漂浮的光球。树形态单手捏住相框即可放大；星河中保持另一只手掌张开再捏住光球，可放大查看、移向别的光球切换，松手放回。单手捏合仍是「牵起星光」。
+          </p>
+        </div>
+        <div class="exports">
+          <button id="add-tree-photo" class="action" type="button">上传照片</button>
+          <button id="clear-tree-photos" class="link-button" type="button" hidden>全部取下</button>
         </div>
       </dialog>
       <input id="galaxy-photo" type="file" accept="image/*" hidden />
