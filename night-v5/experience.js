@@ -13,6 +13,7 @@ class ChristmasEve {
     this.treePhotos = [];
     this.treePhotoPending = false;
     this.photoFocus = null;
+    this.pinchPose = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -24,7 +25,7 @@ class ChristmasEve {
     this.closeSince = null;
     this.nextOpen = 0;
     this.noCloseUntil = 0;
-    this.orchidNoteAt = 0;
+    this.pinchNoteAt = 0;
     this.phase = 'gather';
     this.meteors = new MeteorField();
     this.nearMemory = null;
@@ -666,14 +667,28 @@ class ChristmasEve {
     if (this.overlayOpen() || this.mouse || this.held || this.chargePoint) return false;
     const pt = this.position(p),
       reach = this.handReach();
+    if (this.orchidPose) {
+      // v17.44 起，兰花指只负责拾取星屑/装饰物。
+      let m = this.handCandidate(pt, reach * 1.2);
+      if (!m && this.nearMemory && performance.now() - this.nearMemory.time < 210) {
+        const recent = this.available(this.nearMemory.id);
+        if (recent && Math.hypot(pt.x - recent.x, pt.y - recent.y) < reach * 1.4) m = recent;
+      }
+      if (!m) return false;
+      if (m.group === 'star') {
+        this.quickSend(m.id);
+        return true;
+      }
+      return this.hold(m.id, pt.x, pt.y, 'hand');
+    }
+    if (this.pinchPose) {
+      // v17.44 起，普通捏合只负责照片/光球。
+      // 照片由 readPalm 的 photoFocus 直接接管；附近没有照片时不落到星光拖尾。
+      return false;
+    }
     if (this.expanded) {
-      // An orchid pose on a photo orb magnifies the card instead of pulling
-      // the starlight tide; readPalm keeps feeding that focus while it holds.
-      // A single-hand pinch always stays the tide.
-      if (
-        (this.photoFocus || this.orchidPose) &&
-        this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
-      )
+      // v17.44：普通捏合已在上面接管照片；这里只保留其它捏合状态的星河拖尾。
+      if (this.photoFocus && this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0)
         return false;
       this.skyFinger = null;
       this.skySpin = 0;
@@ -734,6 +749,7 @@ class ChristmasEve {
   }
   readPalm(open, closed, p, now, pinching, orchid) {
     this.orchidPose = !!orchid;
+    this.pinchPose = !!pinching;
     if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
@@ -748,16 +764,15 @@ class ChristmasEve {
       this.closeSince = null;
       return false;
     }
-    // 兰花指捏照片：拇指与中指相扣、食指和无名指/小指舒展翘起。
-    // 树形态与星河中通用：捏住照片光球放大，移向别的光球切换，松手放回。
-    // 普通捏合始终保留原来的「牵起星光」，两者互不打架。
-    if (orchid && !this.galaxy.tide.held) {
+    // v17.44 交互互换：
+    // 普通捏合（拇指-食指）负责照片/光球；兰花指（拇指-中指）负责拾取星屑。
+    if (pinching && !orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
       const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
-          this.note('兰花指捏住了照片，松开手指放回。');
+          this.note('捏合捏住了照片，松开手指放回。');
         } else {
           if (this.photoFocus.i !== near) {
             this.photoFocus.i = near;
@@ -770,11 +785,11 @@ class ChristmasEve {
           this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, alpha);
         }
       }
-      else if (now - (this.orchidNoteAt || -Infinity) > 2600) {
-        // 识别到兰花指但附近没有照片时给一句反馈，让用户知道手势
+      else if (now - (this.pinchNoteAt || -Infinity) > 2600) {
+        // 识别到捏合但附近没有照片时给一句反馈，让用户知道手势
         // 已经被识别，只是需要把指尖移到相框/光球上。
-        this.orchidNoteAt = now;
-        this.note('已识别兰花指——把指尖移到照片或光球上即可捏住。');
+        this.pinchNoteAt = now;
+        this.note('已识别捏合——把指尖移到照片或光球上即可捏住。');
       }
     }
     if (this.expanded) {

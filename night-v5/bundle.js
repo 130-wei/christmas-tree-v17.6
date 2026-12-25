@@ -4719,6 +4719,9 @@ class HandGestures {
     this.vLast = -Infinity;
     this.vSpent = false;
     this.lastBurst = -Infinity;
+    this.orchidFrames = 0;
+    this.orchidActive = false;
+    this.orchidReleaseAt = null;
   }
   // Only the two-finger pose can start a firework. Briefly passing through it
   // while opening a fist is ignored. Relaxing the fingers rearms it.
@@ -4793,6 +4796,23 @@ class HandGestures {
     }
     const pose = describePalm(primary, width, height, 0);
     const spatial = primaryWorld?.length === 21 ? describePalm(primaryWorld, 1, 1, 1) : null;
+    const rawOrchid = !!pose.orchid;
+    // 兰花指需要连续 2 帧才进入，离开后保留约 90ms，
+    // 这样单帧抖动不会把“拇指-食指轻捏”和“拇指-中指相扣”来回切换。
+    if (rawOrchid) {
+      this.orchidFrames = Math.min(3, (this.orchidFrames || 0) + 1);
+      this.orchidReleaseAt = null;
+      if (!this.orchidActive && this.orchidFrames >= 2) this.orchidActive = true;
+    } else if (this.orchidActive) {
+      this.orchidReleaseAt ??= now;
+      if (now - this.orchidReleaseAt > 90) {
+        this.orchidActive = false;
+        this.orchidFrames = 0;
+      }
+    } else {
+      this.orchidFrames = 0;
+    }
+    const orchid = !!this.orchidActive;
     const ratio = spatial
       ? Night.mix(pose.pinch, Night.clamp(spatial.pinch, pose.pinch - 0.2, pose.pinch + 0.2), 0.36)
       : pose.pinch;
@@ -4801,11 +4821,15 @@ class HandGestures {
       y: Night.clamp((p.y - 0.075) / 0.81, 0.018, 0.975),
     });
     const thumb = primary[4],
-      index = primary[8],
-      weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
-    let point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
-    // 兰花指捏照片时，捏点用拇指-中指的接触点（跟着指尖走），
-    // 比掌心更贴近用户实际"捏住"相框的位置。
+      contact = orchid ? primary[12] : primary[8],
+      weight = orchid ? 0.5 : (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
+    let point = map(
+      orchid
+        ? { x: (thumb.x + contact.x) / 2, y: (thumb.y + contact.y) / 2 }
+        : { x: Night.mix(contact.x, thumb.x, weight), y: Night.mix(contact.y, thumb.y, weight) }
+    );
+    // 兰花指拾星屑时，捏点用拇指-中指的接触点（跟着指尖走），
+    // 普通捏合则仍用拇指-食指的位置去捏照片。
     let palm = map(pose.orchid
       ? { x: (primary[4].x + primary[12].x) / 2, y: (primary[4].y + primary[12].y) / 2 }
       : pose.middle);
@@ -4822,7 +4846,6 @@ class HandGestures {
     palm = smoothInput(palm, this.trackedPalm);
     this.trackedPoint = { ...point };
     this.trackedPalm = { ...palm };
-    const orchid = !!pose.orchid;
     // 状态切换手势（张掌/握拳）要求手掌完整在画面内：手滑出镜头的
     // 过渡帧会被压成"半握"形状，不能当作散开或收拢的依据。
     const palmCenter = pose.middle;
@@ -4841,7 +4864,8 @@ class HandGestures {
       Math.max(pose.extended, spatial?.extended || 0) >= 3;
     // A relaxed pinch often curls the other three fingers. Keep the galaxy
     // open until the index finger also folds into the palm.
-    const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
+    // 兰花指与普通捏合互斥：兰花指绝不落入拇指-食指捏合状态。
+    const pinching = !orchid && ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
     // 握拳判定收紧为"四指全部收拢、无一伸展"：手指微微半合的
     // 过渡姿势不再被当成握拳，星河也就不会一碰就收回。
     const closed = !pinching && !orchid && palmInView &&
@@ -4857,14 +4881,14 @@ class HandGestures {
     );
     const fireIntent = this.updateVictory(!galaxyIntent && victory, palm, now);
     const poseIntent = galaxyIntent || fireIntent;
-    if (ratio <= (crown ? 0.54 : 0.46) && !poseIntent) {
+    if ((orchid || ratio <= (crown ? 0.54 : 0.46)) && !poseIntent) {
       this.upSince = null;
       this.downSince ??= now;
       if (!this.pinched && (ratio <= 0.31 || now - this.downSince >= 28)) {
         this.pinched = true;
         this.caught = false;
       }
-    } else if (ratio >= (crown ? 0.71 : 0.59)) {
+    } else if (!orchid && ratio >= (crown ? 0.71 : 0.59)) {
       this.downSince = null;
       this.upSince ??= now;
       if (this.pinched && (now - this.upSince >= 40 || ratio > 0.85)) {
@@ -4879,7 +4903,9 @@ class HandGestures {
     }
     // Acquisition is level-triggered until something is held. A pinch a little
     // ahead of a moving light can catch it on any subsequent tracking frame.
-    if (this.pinched && !this.caught && !poseIntent && ratio < (crown ? 0.61 : 0.52)) this.caught = !!this.cb.grab(focus);
+    if (this.pinched && !this.caught && !poseIntent && (orchid || ratio < (crown ? 0.61 : 0.52))) {
+      this.caught = !!this.cb.grab(focus);
+    }
     const open = opened;
     if (this.previousPalm && open && !this.pinched && !poseIntent && dt < 180 && now - this.lastBurst > 280) {
       const dx = palm.x - this.previousPalm.x,
@@ -4969,10 +4995,12 @@ class HandCamera {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = main ? 'rgba(72, 255, 142, .94)' : 'rgba(88, 220, 255, .78)';
-      ctx.lineWidth = main ? 2.3 : 1.9;
-      ctx.shadowColor = main ? 'rgba(72, 255, 142, .75)' : 'rgba(88, 220, 255, .55)';
-      ctx.shadowBlur = main ? 9 : 6;
+      // 粉色细骨链：保留 21 点结构，但线宽和节点都收窄，
+      // 比原绿红工程线更柔和，也更接近参考视频的纤细手感。
+      ctx.strokeStyle = main ? 'rgba(255, 184, 219, .96)' : 'rgba(255, 212, 236, .74)';
+      ctx.lineWidth = main ? 1.3 : 1.05;
+      ctx.shadowColor = main ? 'rgba(255, 132, 190, .45)' : 'rgba(255, 172, 212, .28)';
+      ctx.shadowBlur = main ? 4.5 : 3;
       ctx.beginPath();
       for (const [a, b] of HAND_BONES) {
         ctx.moveTo(pts[a].x, pts[a].y);
@@ -4982,8 +5010,8 @@ class HandCamera {
       ctx.shadowBlur = 0;
       for (let i = 0; i < pts.length; i++) {
         ctx.beginPath();
-        ctx.fillStyle = main ? 'rgba(255, 68, 96, .95)' : 'rgba(255, 150, 160, .85)';
-        ctx.arc(pts[i].x, pts[i].y, i === 0 ? 4.4 : 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = main ? 'rgba(255, 241, 247, .98)' : 'rgba(255, 232, 242, .88)';
+        ctx.arc(pts[i].x, pts[i].y, i === 0 ? 2.35 : 1.55, 0, Math.PI * 2);
         ctx.fill();
       }
       if (main) {
@@ -4994,16 +5022,16 @@ class HandCamera {
           const x = (a.x + b.x) / 2;
           const y = (a.y + b.y) / 2;
           ctx.beginPath();
-          ctx.strokeStyle = 'rgba(255, 214, 120, .96)';
-          ctx.lineWidth = 2.5;
-          ctx.shadowColor = 'rgba(255, 214, 120, .8)';
-          ctx.shadowBlur = 12;
-          ctx.arc(x, y, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 158, 205, .92)';
+          ctx.lineWidth = 1.15;
+          ctx.shadowColor = 'rgba(255, 132, 190, .55)';
+          ctx.shadowBlur = 5;
+          ctx.arc(x, y, 7.2, 0, Math.PI * 2);
           ctx.stroke();
           ctx.shadowBlur = 0;
           ctx.beginPath();
-          ctx.fillStyle = 'rgba(255, 236, 170, .98)';
-          ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 233, 244, .98)';
+          ctx.arc(x, y, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -5887,6 +5915,7 @@ class ChristmasEve {
     this.treePhotos = [];
     this.treePhotoPending = false;
     this.photoFocus = null;
+    this.pinchPose = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -5898,7 +5927,7 @@ class ChristmasEve {
     this.closeSince = null;
     this.nextOpen = 0;
     this.noCloseUntil = 0;
-    this.orchidNoteAt = 0;
+    this.pinchNoteAt = 0;
     this.phase = 'gather';
     this.meteors = new MeteorField();
     this.nearMemory = null;
@@ -6540,14 +6569,28 @@ class ChristmasEve {
     if (this.overlayOpen() || this.mouse || this.held || this.chargePoint) return false;
     const pt = this.position(p),
       reach = this.handReach();
+    if (this.orchidPose) {
+      // v17.44 起，兰花指只负责拾取星屑/装饰物。
+      let m = this.handCandidate(pt, reach * 1.2);
+      if (!m && this.nearMemory && performance.now() - this.nearMemory.time < 210) {
+        const recent = this.available(this.nearMemory.id);
+        if (recent && Math.hypot(pt.x - recent.x, pt.y - recent.y) < reach * 1.4) m = recent;
+      }
+      if (!m) return false;
+      if (m.group === 'star') {
+        this.quickSend(m.id);
+        return true;
+      }
+      return this.hold(m.id, pt.x, pt.y, 'hand');
+    }
+    if (this.pinchPose) {
+      // v17.44 起，普通捏合只负责照片/光球。
+      // 照片由 readPalm 的 photoFocus 直接接管；附近没有照片时不落到星光拖尾。
+      return false;
+    }
     if (this.expanded) {
-      // An orchid pose on a photo orb magnifies the card instead of pulling
-      // the starlight tide; readPalm keeps feeding that focus while it holds.
-      // A single-hand pinch always stays the tide.
-      if (
-        (this.photoFocus || this.orchidPose) &&
-        this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
-      )
+      // v17.44：普通捏合已在上面接管照片；这里只保留其它捏合状态的星河拖尾。
+      if (this.photoFocus && this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0)
         return false;
       this.skyFinger = null;
       this.skySpin = 0;
@@ -6608,6 +6651,7 @@ class ChristmasEve {
   }
   readPalm(open, closed, p, now, pinching, orchid) {
     this.orchidPose = !!orchid;
+    this.pinchPose = !!pinching;
     if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
@@ -6622,16 +6666,15 @@ class ChristmasEve {
       this.closeSince = null;
       return false;
     }
-    // 兰花指捏照片：拇指与中指相扣、食指和无名指/小指舒展翘起。
-    // 树形态与星河中通用：捏住照片光球放大，移向别的光球切换，松手放回。
-    // 普通捏合始终保留原来的「牵起星光」，两者互不打架。
-    if (orchid && !this.galaxy.tide.held) {
+    // v17.44 交互互换：
+    // 普通捏合（拇指-食指）负责照片/光球；兰花指（拇指-中指）负责拾取星屑。
+    if (pinching && !orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
       const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
-          this.note('兰花指捏住了照片，松开手指放回。');
+          this.note('捏合捏住了照片，松开手指放回。');
         } else {
           if (this.photoFocus.i !== near) {
             this.photoFocus.i = near;
@@ -6644,11 +6687,11 @@ class ChristmasEve {
           this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, alpha);
         }
       }
-      else if (now - (this.orchidNoteAt || -Infinity) > 2600) {
-        // 识别到兰花指但附近没有照片时给一句反馈，让用户知道手势
+      else if (now - (this.pinchNoteAt || -Infinity) > 2600) {
+        // 识别到捏合但附近没有照片时给一句反馈，让用户知道手势
         // 已经被识别，只是需要把指尖移到相框/光球上。
-        this.orchidNoteAt = now;
-        this.note('已识别兰花指——把指尖移到照片或光球上即可捏住。');
+        this.pinchNoteAt = now;
+        this.note('已识别捏合——把指尖移到照片或光球上即可捏住。');
       }
     }
     if (this.expanded) {
