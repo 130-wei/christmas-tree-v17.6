@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#091321" />
-  <meta name="application-version" content="17.42.0" />
+  <meta name="application-version" content="17.43.0" />
     <meta name="description" content="在雪夜拾一捧星屑，把一棵会化作星河的圣诞树送给朋友。" />
-  <title>Grand Luxury Tree v17.42 · 雪夜拾光</title>
+  <title>Grand Luxury Tree v17.43 · 雪夜拾光</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
     <link
@@ -26,8 +26,8 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHRleHQgeD0iMzIiIHk9IjU0IiBmb250LXNpemU9IjU0IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7wn46EPC90ZXh0Pjwvc3ZnPg==" />
     <link rel="preload" href="./assets/tree-type/display-subset.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="./assets/star-type/guide.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="./night-v5/bundle.css?v=17.42.0" />
-  <script defer src="./night-v5/bundle.js?v=17.42.0"></script>
+  <link rel="stylesheet" href="./night-v5/bundle.css?v=17.43.0" />
+  <script defer src="./night-v5/bundle.js?v=17.43.0"></script>
   </head>
   <body>
     <main class="room">
@@ -78,6 +78,7 @@
           <button id="open-galaxy" class="link-button" type="button" aria-pressed="false">展开星河</button>
           <button id="hang-photo" class="link-button" type="button">挂照片</button>
           <a id="classic-link" class="link-button" href="./legacy.html">经典版 v17.30 ↗</a>
+          <a id="new-tree" class="link-button" href="./?new=1" target="_blank" rel="noopener">再点亮一棵 ↗</a>
           <button id="send-tree" class="action" type="button">
             送给朋友 <span class="arrow" aria-hidden="true">↗</span>
           </button>
@@ -87,6 +88,7 @@
         <div id="camera-frame">
           <video id="camera" muted playsinline autoplay aria-label="本机摄像头镜像预览" aria-hidden="true"></video>
           <span class="monitor-label"><i aria-hidden="true"></i><span id="monitor-title">手势取景</span></span>
+          <canvas id="hand-skeleton" aria-hidden="true"></canvas>
           <div id="monitor-panel">
             <button id="monitor-action" type="button" aria-describedby="monitor-message">
               <span class="camera-icon" aria-hidden="true"></span><span id="monitor-action-label">开启摄像头</span>
