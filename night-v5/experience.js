@@ -768,7 +768,11 @@ class ChristmasEve {
     // 普通捏合（拇指-食指）负责照片/光球；兰花指（拇指-中指）负责拾取星屑。
     if (pinching && !orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
-      const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
+      const near = this.scene.nearestTreePhoto(
+        pt.x,
+        pt.y,
+        Math.max(34, Math.min(this.w, this.h) * .075)
+      );
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };

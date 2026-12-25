@@ -4684,10 +4684,12 @@ function describePalm(points, sx, sy, sz) {
   // 兰花指：拇指尖与中指尖相触，食指舒展，无名指/小指翘起。
   // 实拍视频里翘起的手指常带弧度，所以无名指/小指"伸直或未收拢"即可；
   // 拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
-  const orchid = distance(points[4], points[12]) / scale < .34 &&
+  const orchidGap = distance(points[4], points[12]) / scale;
+  const pinchGap = distance(points[4], points[8]) / scale;
+  const orchid = orchidGap < .46 && pinchGap > orchidGap + .05 &&
     (extendedMask & 1) !== 0 &&
     ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0 || (foldedMask & 12) === 0);
-  return { victory, orchid, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
+  return { victory, orchid, pinch: pinchGap, folded, extended, indexFolded, spread, middle };
 }
 
 const HAND_BONES = [
@@ -4871,10 +4873,11 @@ class HandGestures {
     const closed = !pinching && !orchid && palmInView &&
       pose.folded >= 4 && pose.extended === 0 &&
       (!spatial || (spatial.folded >= 3 && spatial.extended <= 1));
+    const intentPoint = (orchid || pinching) ? focus : palm;
     const galaxyIntent = !!this.cb.galaxyPose?.(
       opened && now - this.lastBurst > 900,
       closed,
-      palm,
+      intentPoint,
       now,
       pinching,
       orchid
@@ -6670,7 +6673,11 @@ class ChristmasEve {
     // 普通捏合（拇指-食指）负责照片/光球；兰花指（拇指-中指）负责拾取星屑。
     if (pinching && !orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
-      const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
+      const near = this.scene.nearestTreePhoto(
+        pt.x,
+        pt.y,
+        Math.max(34, Math.min(this.w, this.h) * .075)
+      );
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
