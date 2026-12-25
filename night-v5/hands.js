@@ -55,6 +55,7 @@ class HandGestures {
     this.vLast = -Infinity;
     this.vSpent = false;
     this.lastBurst = -Infinity;
+    this.secondOpenUntil = -Infinity;
   }
   // Only the two-finger pose can start a firework. Briefly passing through it
   // while opening a fist is ignored. Relaxing the fingers rearms it.
@@ -84,7 +85,7 @@ class HandGestures {
     }
     return true;
   }
-  accept(hand, now, width, height, world) {
+  accept(hand, now, width, height, world, second, secondWorld) {
     // Do not count lost frames towards a sustained gesture.
     if (!hand) {
       if (now-this.lastSeen > 140) {
@@ -107,8 +108,26 @@ class HandGestures {
     }
     const dt = now - this.lastSeen;
     this.lastSeen = now;
-    const pose = describePalm(hand, width, height, 0);
-    const spatial = world?.length === 21 ? describePalm(world, 1, 1, 1) : null;
+    // 双手同框时优先跟踪正在捏合的那只手：另一只掌保持张开，
+    // 捏照片不会被手部跟踪的切换吞掉。
+    let primary = hand,
+      primaryWorld = world,
+      other = second || null,
+      otherWorld = secondWorld || null;
+    if (other) {
+      const swapPose = describePalm(other, width, height, 0);
+      const keepPose = describePalm(primary, width, height, 0);
+      if (swapPose.pinch < 0.44 && keepPose.pinch > swapPose.pinch + 0.14) {
+        const swapHand = other,
+          swapWorld = otherWorld;
+        other = primary;
+        otherWorld = primaryWorld;
+        primary = swapHand;
+        primaryWorld = swapWorld;
+      }
+    }
+    const pose = describePalm(primary, width, height, 0);
+    const spatial = primaryWorld?.length === 21 ? describePalm(primaryWorld, 1, 1, 1) : null;
     const ratio = spatial
       ? Night.mix(pose.pinch, Night.clamp(spatial.pinch, pose.pinch - 0.2, pose.pinch + 0.2), 0.36)
       : pose.pinch;
@@ -116,11 +135,26 @@ class HandGestures {
       x: Night.clamp((0.9 - p.x) / 0.8, 0.012, 0.988),
       y: Night.clamp((p.y - 0.075) / 0.81, 0.018, 0.975),
     });
-    const thumb = hand[4],
-      index = hand[8],
+    const thumb = primary[4],
+      index = primary[8],
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     const palm = map(pose.middle);
+    // 双手张开：另一只手摊开（未捏、非拳）时短暂保持，捏合改抓照片卡片。
+    if (other) {
+      const otherPose = describePalm(other, width, height, 0);
+      const otherSpatial = otherWorld?.length === 21 ? describePalm(otherWorld, 1, 1, 1) : null;
+      const otherRatio = otherSpatial
+        ? Night.mix(
+            otherPose.pinch,
+            Night.clamp(otherSpatial.pinch, otherPose.pinch - 0.2, otherPose.pinch + 0.2),
+            0.36
+          )
+        : otherPose.pinch;
+      const otherExtended = Math.max(otherPose.extended, otherSpatial?.extended || 0);
+      if (otherRatio > 0.58 && otherExtended >= 3) this.secondOpenUntil = now + 460;
+    }
+    const secondOpen = now < (this.secondOpenUntil || -Infinity);
     // Follow a relaxed pinch as it travels. Only hold the last stable position
     // during the brief opening of the fingers, so the drop stays on target.
     const crown = !!this.cb.placingCrown?.();
@@ -136,7 +170,14 @@ class HandGestures {
     const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
     const closed = !pinching && ((pose.folded >= 3 && pose.extended <= 1) ||
       (spatial?.folded >= 3 && pose.extended < 2));
-    const galaxyIntent = !!this.cb.galaxyPose?.(opened && now-this.lastBurst>900, closed, palm, now, pinching);
+    const galaxyIntent = !!this.cb.galaxyPose?.(
+      opened && now - this.lastBurst > 900,
+      closed,
+      palm,
+      now,
+      pinching,
+      secondOpen
+    );
     const fireIntent = this.updateVictory(!galaxyIntent && victory, palm, now);
     const poseIntent = galaxyIntent || fireIntent;
     if (ratio <= (crown ? 0.54 : 0.46) && !poseIntent) {
@@ -369,7 +410,9 @@ class HandCamera {
         msg.time,
         this.video.videoWidth,
         this.video.videoHeight,
-        msg.world
+        msg.world,
+        msg.second || null,
+        msg.secondWorld || null
       );
     };
     worker.onerror = () => {
@@ -438,12 +481,19 @@ class HandCamera {
         const hand = chooseTrackedHand(result.landmarks, this.lastWrist);
         this.lastWrist = hand ? { x: hand[0].x, y: hand[0].y } : null;
         const index = hand ? result.landmarks.indexOf(hand) : -1;
+        const second =
+          hand && result.landmarks.length > 1
+            ? result.landmarks.find((candidate) => candidate !== hand) || null
+            : null;
+        const secondIndex = second ? result.landmarks.indexOf(second) : -1;
         this.gestures.accept(
           hand,
           now,
           v.videoWidth,
           v.videoHeight,
-          index >= 0 ? result.worldLandmarks?.[index] : null
+          index >= 0 ? result.worldLandmarks?.[index] : null,
+          second,
+          secondIndex >= 0 ? result.worldLandmarks?.[secondIndex] : null
         );
       } catch {
         this.previewOnly();

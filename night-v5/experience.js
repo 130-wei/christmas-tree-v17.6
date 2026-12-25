@@ -12,6 +12,7 @@ class ChristmasEve {
     this.photoPending = false;
     this.treePhotos = [];
     this.treePhotoPending = false;
+    this.photoFocus = null;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -59,10 +60,10 @@ class ChristmasEve {
         if (!this.galaxy.release('hand')) this.drop('hand');
         this.skyFinger = null;
       },
-      fireEnabled: () => this.phase === 'complete' && !this.expanded && !this.dialog.open && !this.mouse,
+      fireEnabled: () => this.phase === 'complete' && !this.expanded && !this.overlayOpen() && !this.mouse,
       charge: (p) => this.chargeHand(p),
       swipe: (dx) => {
-        if (this.phase !== 'complete' || this.held || this.dialog.open || this.mouse) return;
+        if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.mouse) return;
         this.autoExpandAt = null;
         if (this.expanded) this.turnSky(dx);
         else {
@@ -70,9 +71,10 @@ class ChristmasEve {
           this.spin = dx * 5;
         }
       },
-      galaxyPose: (open, closed, p, now, pinching) => this.readPalm(open, closed, p, now, pinching),
+      galaxyPose: (open, closed, p, now, pinching, secondOpen) =>
+        this.readPalm(open, closed, p, now, pinching, secondOpen),
       burst: (p) => {
-        if (this.phase !== 'complete' || this.held || this.dialog.open || this.expanded) return;
+        if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.expanded) return;
         if (this.inTree(p.x * this.w, p.y * this.h)) return;
         this.autoExpandAt = null;
         this.fire(p.x, p.y);
@@ -80,6 +82,7 @@ class ChristmasEve {
       },
     });
     this.dialog = this.el('greeting');
+    this.board = this.el('photo-board');
     this.controls = this.el('objects');
     this.buildItems();
     this.example = this.el('sky-example');
@@ -328,6 +331,16 @@ class ChristmasEve {
       if (this.phase === 'complete') this.beginFormation();
     });
     this.el('hang-photo').addEventListener('click', () => {
+      if (this.phase !== 'complete') return;
+      this.updatePhotoBoard();
+      this.board.showModal();
+    });
+    this.el('close-photo-board').addEventListener('click', () => this.board.close());
+    this.board.addEventListener('close', () => {
+      this.photoFocus = null;
+      this.save();
+    });
+    this.el('add-tree-photo').addEventListener('click', () => {
       if (this.treePhotoPending) return;
       const room = treePhotoSpots.length - this.treePhotos.length;
       if (room <= 0) {
@@ -336,13 +349,14 @@ class ChristmasEve {
       }
       this.el('tree-photos').click();
     });
-    this.el('unhang-photo').addEventListener('click', () => {
+    this.el('clear-tree-photos').addEventListener('click', () => {
       if (this.treePhotoPending || !this.treePhotos.length) return;
-      this.treePhotos.pop();
+      this.treePhotos = [];
       this.scene.setTreePhotos(this.treePhotos);
+      this.updatePhotoBoard();
       this.updateTreePhotoButtons();
       const saved = this.save();
-      this.note(saved ? '已取下一张树上的照片。' : '浏览器未能暂存修改。');
+      this.note(saved ? '已取下全部照片。' : '浏览器未能暂存修改。');
     });
     this.el('tree-photos').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
@@ -371,6 +385,7 @@ class ChristmasEve {
       } finally {
         this.treePhotoPending = false;
         this.updateTreePhotoButtons();
+        this.updatePhotoBoard();
         if (added) {
           const saved = this.save();
           this.note(
@@ -440,7 +455,7 @@ class ChristmasEve {
       this.music.enable(false);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.expanded && !this.dialog.open) {
+      if (e.key === 'Escape' && this.expanded && !this.overlayOpen()) {
         this.cancelPointer();
         this.setScatter(false);
       } else if (e.key === 'Escape' && this.held) {
@@ -500,10 +515,52 @@ class ChristmasEve {
     hang.textContent = this.treePhotoPending
       ? '正在挂照片…'
       : this.treePhotos.length
-        ? this.treePhotos.length >= treePhotoSpots.length ? '相框已挂满' : '再加照片'
+        ? this.treePhotos.length >= treePhotoSpots.length ? '管理照片' : '挂照片'
         : '挂照片';
-    hang.disabled = this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
-    this.el('unhang-photo').hidden = !this.treePhotos.length || this.treePhotoPending;
+    hang.disabled = this.treePhotoPending;
+  }
+  overlayOpen() {
+    return !!(this.dialog.open || this.board.open);
+  }
+  updatePhotoBoard() {
+    const slots = this.el('photo-slots');
+    if (!slots) return;
+    slots.replaceChildren();
+    for (let i = 0; i < treePhotoSpots.length; i++) {
+      const slot = document.createElement('button');
+      slot.type = 'button';
+      if (i < this.treePhotos.length) {
+        slot.className = 'photo-slot filled';
+        const img = document.createElement('img');
+        img.src = this.treePhotos[i];
+        img.alt = '树上照片 ' + (i + 1);
+        slot.append(img);
+        const remove = document.createElement('span');
+        remove.className = 'remove';
+        remove.textContent = '✕';
+        slot.append(remove);
+        slot.setAttribute('aria-label', '取下第 ' + (i + 1) + ' 张照片');
+        slot.addEventListener('click', () => this.removeTreePhoto(i));
+      } else {
+        slot.className = 'photo-slot empty';
+        slot.textContent = '+';
+        slot.setAttribute('aria-label', '上传第 ' + (i + 1) + ' 张照片');
+        slot.addEventListener('click', () => this.el('add-tree-photo').click());
+      }
+      slots.append(slot);
+    }
+    this.el('clear-tree-photos').hidden = !this.treePhotos.length;
+    this.el('add-tree-photo').disabled =
+      this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
+  }
+  removeTreePhoto(index) {
+    if (this.treePhotoPending) return;
+    this.treePhotos.splice(index, 1);
+    this.scene.setTreePhotos(this.treePhotos);
+    this.updatePhotoBoard();
+    this.updateTreePhotoButtons();
+    const saved = this.save();
+    this.note(saved ? '已取下一张照片。' : '浏览器未能暂存修改。');
   }
   photoStatus(text) {
     if (this.dialog.open) this.el('export-status').textContent = text;
@@ -565,7 +622,7 @@ class ChristmasEve {
     return true;
   }
   handPoint(p, now) {
-    if (this.dialog.open || this.mouse) return;
+    if (this.overlayOpen() || this.mouse) return;
     const pt = this.position(p);
     if (!this.hand) this.hand = { ...pt };
     this.target = { ...pt, now };
@@ -600,10 +657,18 @@ class ChristmasEve {
     } else this.hover = null;
   }
   handGrab(p) {
-    if (this.dialog.open || this.mouse || this.held || this.chargePoint) return false;
+    if (this.overlayOpen() || this.mouse || this.held || this.chargePoint) return false;
     const pt = this.position(p),
       reach = this.handReach();
     if (this.expanded) {
+      // With the other hand held open, a pinch on a photo orb magnifies the
+      // card instead of pulling the starlight tide; readPalm keeps feeding
+      // that focus while it holds. A single-hand pinch always stays the tide.
+      if (
+        (this.photoFocus || this.handsOpen) &&
+        this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
+      )
+        return false;
       this.skyFinger = null;
       this.skySpin = 0;
       this.closeSince = null;
@@ -631,7 +696,7 @@ class ChristmasEve {
     );
   }
   turnSky(dx) {
-    if (this.galaxy.tide.held || this.dialog.open) return;
+    if (this.galaxy.tide.held || this.overlayOpen()) return;
     const time = this.now(), step = dx * 2.55;
     const dt = Night.clamp(time - this.skyLast, .014, .075);
     this.skyTurn += step;
@@ -639,7 +704,7 @@ class ChristmasEve {
     this.skyLast = time;
   }
   setScatter(open) {
-    if (this.phase !== 'complete' || this.dialog.open) return;
+    if (this.phase !== 'complete' || this.overlayOpen()) return;
     this.galaxy.reset();
     this.skyFinger = null;
     this.skySpin = 0;
@@ -658,8 +723,9 @@ class ChristmasEve {
     this.updateGiftOptions();
     this.refreshHint();
   }
-  readPalm(open, closed, p, now, pinching) {
-    if (this.phase !== 'complete' || this.dialog.open || this.mouse || this.held) {
+  readPalm(open, closed, p, now, pinching, secondOpen) {
+    this.handsOpen = !!secondOpen;
+    if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
       if (this.phase !== 'complete' && !this.dialog.open && (open || closed)) {
@@ -672,6 +738,28 @@ class ChristmasEve {
       this.palmRest = null;
       this.closeSince = null;
       return false;
+    }
+    // A pinch landing on a photo grabs it. On the tree a single hand can pick
+    // a hanging card. In the star river the pinch stays the original starlight
+    // tug unless the other hand is held open (双手张开); then, and only then,
+    // it grabs a photo orb, sliding to another orb to switch photos.
+    if (pinching && !this.galaxy.tide.held && (!this.expanded || secondOpen || this.photoFocus)) {
+      const pt = this.position(p);
+      const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
+      if (near >= 0) {
+        if (!this.photoFocus) {
+          this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
+          this.note('捏住了照片，松开手指放回。');
+        } else {
+          if (this.photoFocus.i !== near) {
+            this.photoFocus.i = near;
+            this.photoFocus.since = now;
+          }
+          this.photoFocus.seen = now;
+          this.photoFocus.x = Night.mix(this.photoFocus.x, pt.x, .45);
+          this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, .45);
+        }
+      }
     }
     if (this.expanded) {
       if (!closed) {
@@ -723,7 +811,7 @@ class ChristmasEve {
       !e.isPrimary ||
       this.galaxy.tide.held ||
       this.held?.source === 'hand' ||
-      this.dialog.open ||
+      this.overlayOpen() ||
       this.phase === 'forming'
     )
       return;
@@ -1063,6 +1151,7 @@ class ChristmasEve {
       ornaments: this.ornaments,
       motion: this.reduced.matches ? 0.2 : 1,
       items: this.items(),
+      photoFocus: this.photoFocus ? { ...this.photoFocus } : null,
       hover: this.keyFocus || this.hover,
       hoverPoint: this.hoverPoint,
       charge: this.chargePoint,
@@ -1107,6 +1196,18 @@ class ChristmasEve {
     }
     this.trail = this.trail.filter((d) => t - d.time < 0.49);
     this.fires = this.fires.filter((f) => t - f.time < f.life);
+    if (this.photoFocus) {
+      const clock = performance.now();
+      const fresh = clock - this.photoFocus.seen < 300;
+      const grow = Night.clamp((clock - this.photoFocus.since) / 300, 0, 1);
+      this.photoFocus.power = Night.mix(this.photoFocus.power, fresh ? Math.min(grow, 1) : 0, 1 - Math.exp(-dt * 11));
+      if (!fresh && this.photoFocus.power < 0.04) {
+        // Keep the release from reading as a fresh open palm, which would
+        // immediately scatter the tree back into the star river.
+        this.nextOpen = Math.max(this.nextOpen, clock + 850);
+        this.photoFocus = null;
+      }
+    }
     if (this.expanded) {
       if (this.reduced.matches || this.galaxy.tide.held || this.dialog.open)
         this.skySpin = 0;

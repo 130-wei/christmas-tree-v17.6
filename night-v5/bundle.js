@@ -3756,6 +3756,17 @@ class SnowScene {
     }));
     this.groundStars = makeGroundStars();
     this.photoTiles = [];
+    this.photoLayout = [];
+    // Photo orbs ride the galaxy's own orbits, so they turn with the sky and
+    // keep their depth perspective instead of fading away.
+    const photoRand = Night.random(47117);
+    this.photoCloud = new Float32Array(treePhotoSpots.length * 4);
+    for (let i = 0; i < treePhotoSpots.length; i++) {
+      this.photoCloud[i * 4] = .17 + .3 * photoRand();
+      this.photoCloud[i * 4 + 1] = i * 1.047 + .7 * photoRand();
+      this.photoCloud[i * 4 + 2] = -.07 + .16 * photoRand();
+      this.photoCloud[i * 4 + 3] = [-.45, .3, 0, -.25, .5, -.1][i % 6];
+    }
     this.streaks = Array.from({ length: 104 }, () => ({
       x: rand(),
       y: rand(),
@@ -4040,71 +4051,157 @@ class SnowScene {
       tile.img.src = src;
       return tile;
     });
+    this.photoLayout = [];
+  }
+  nearestTreePhoto(x, y, reach) {
+    const layout = this.photoLayout;
+    if (!layout || !layout.length) return -1;
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < layout.length; i++) {
+      const card = layout[i];
+      if (!card) continue;
+      const d = Math.hypot(x - card.x, y - card.y);
+      const hit = Math.max(reach, Math.hypot(card.w, card.h) * .52);
+      if (d < hit && d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
   }
   drawTreePhotos(ctx, b, s) {
     const tiles = this.photoTiles;
     if (!tiles.length) return;
-    const fade = (1 - (s.scatter || 0)) * Night.smooth(.62, .93, s.growth) * (1 - (b.camera?.dive || 0));
-    if (fade <= 0.015) return;
+    const base = Night.smooth(.62, .93, s.growth) * (1 - (b.camera?.dive || 0));
+    if (base <= 0.015) return;
     const { cx, top, tall } = b;
+    const { w, h } = b;
     const unit = Night.clamp(tall / 600, 0.74, 1.52);
-    const width = tall * .078;
-    const height = width * 1.26;
-    const cord = height * .20;
-    const inset = width * .085;
+    const scatter = s.scatter || 0;
+    const lift = Night.smooth(.16, .86, scatter);
+    const cam = lift > 0.001 ? WinterSky.view(b, s) : null;
+    const focus = s.photoFocus || null;
+    this.photoLayout = this.photoLayout || [];
     for (let i = 0; i < Math.min(tiles.length, treePhotoSpots.length); i++) {
       const tile = tiles[i];
-      if (!tile.ready || !tile.img.naturalWidth) continue;
+      if (!tile.ready || !tile.img.naturalWidth) {
+        this.photoLayout[i] = null;
+        continue;
+      }
       const spot = treePhotoSpots[i];
       const radius = (0.019 + 0.323 * spot.l) * tall * (b.xScale || 1) * (b.spread || 1);
-      const bx = cx + spot.s * radius;
-      const by = top + spot.l * tall + radius * .14;
-      const swing = Math.sin(s.time * (.82 + i * .055) + i * 1.9) * .042 + spot.tilt;
+      let bx = cx + spot.s * radius;
+      let by = top + spot.l * tall + radius * .14;
+      let width = tall * .078;
+      if (cam) {
+        const orb = {};
+        WinterSky.project(b, cam, this.photoCloud, i * 4, orb);
+        bx = Night.mix(bx, Night.clamp(orb.x, w * .055, w * .945), lift);
+        by = Night.mix(
+          by,
+          Night.clamp(orb.y, h * .07, h * .87) + Math.sin(s.time * (.55 + i * .07) + i * 2.3) * h * .008,
+          lift
+        );
+        width = Night.mix(width, Math.min(w, h) * .082 * (.82 + .2 * orb.depth), lift);
+      }
+      const height = width * 1.27;
+      const cord = height * .20;
+      const inset = width * .085;
+      const focused = focus && focus.i === i;
+      const power = focused ? focus.power || 0 : 0;
+      const zoom = 1 + 1.55 * power;
+      const handX = (focus && focused ? focus.x - bx : 0) * .34 * power;
+      const handY = (focus && focused ? focus.y - by - height * .55 : 0) * .34 * power;
+      this.photoLayout[i] = { x: bx + handX, y: by + handY + height * .58, w: width * zoom, h: height * zoom };
+      const swing =
+        Math.sin(s.time * (.82 + i * .055) + i * 1.9) * (.042 * (1 - lift) + .014 * lift) + spot.tilt * (1 - lift);
       ctx.save();
-      ctx.translate(bx, by);
+      ctx.translate(bx + handX, by + handY);
       ctx.rotate(swing);
-      ctx.globalAlpha = fade;
-      // A soft halo keeps the card reading as part of the light tree.
+      if (zoom !== 1) ctx.scale(zoom, zoom);
+      ctx.globalAlpha = base;
+      // A warm halo keeps the card reading as part of the light scene,
+      // and grows into a full glow while it rides the star river.
       ctx.globalCompositeOperation = 'lighter';
-      Night.mote(ctx, 0, cord + height * .5, width * 1.5, Night.pearl, .085 * fade);
+      Night.mote(ctx, 0, cord + height * .5, width * (1.55 + .55 * lift), Night.gold, (.10 + .17 * lift + .32 * power) * base);
       ctx.globalCompositeOperation = 'source-over';
-      // Gold cord from the branch down to the card, with a star hanger.
-      ctx.strokeStyle = 'rgba(232,203,143,.9)';
-      ctx.lineWidth = Math.max(1, unit * .9);
-      ctx.beginPath();
-      ctx.moveTo(0, -unit * 2);
-      ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
-      ctx.stroke();
-      Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * fade, .18);
-      // Ivory keepsake card with a polaroid chin.
+      // Gold cord and star hanger, only while the cards hang from branches.
+      if (lift < .98) {
+        ctx.strokeStyle = 'rgba(232,203,143,.9)';
+        ctx.lineWidth = Math.max(1, unit * .9);
+        ctx.beginPath();
+        ctx.moveTo(0, -unit * 2);
+        ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
+        ctx.stroke();
+        Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * base * (1 - lift), .18);
+      }
+      // The keepsake card: warm gold frame with a bright hairline, like the
+      // reference still, photo cover-fit in a rounded inner window.
       ctx.shadowColor = 'rgba(6,12,26,.55)';
       ctx.shadowBlur = unit * 7;
       ctx.shadowOffsetY = unit * 2.2;
       const grad = ctx.createLinearGradient(0, cord, 0, cord + height);
-      grad.addColorStop(0, '#f8f2e3');
-      grad.addColorStop(1, '#e8dec7');
+      grad.addColorStop(0, '#f8f0d8');
+      grad.addColorStop(.72, '#ecd9ae');
+      grad.addColorStop(1, '#cfa96a');
       ctx.fillStyle = grad;
-      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      photoCardPath(ctx, -width / 2, cord, width, height, width * .13);
       ctx.fill();
       ctx.shadowColor = 'transparent';
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = 'rgba(199,180,141,.85)';
-      ctx.lineWidth = unit * .8;
-      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      ctx.strokeStyle = 'rgba(250,236,200,.95)';
+      ctx.lineWidth = Math.max(1, unit * .62);
+      photoCardPath(ctx, -width / 2, cord, width, height, width * .13);
       ctx.stroke();
       // The photo itself, cover-fit and clipped to the inner window.
       const iw = width - inset * 2;
       const ih = height - inset - height * .17;
       ctx.save();
-      photoCardPath(ctx, -iw / 2, cord + inset, iw, ih, unit * 1.2);
+      photoCardPath(ctx, -iw / 2, cord + inset, iw, ih, width * .07);
       ctx.clip();
       const ar = tile.img.naturalWidth / tile.img.naturalHeight;
       let dw = iw, dh = ih;
       if (ar > iw / ih) dh = iw / ar;
       else dw = ih * ar;
       ctx.drawImage(tile.img, -dw / 2, cord + inset + (ih - dh) / 2, dw, dh);
+      // In the star river the keepsakes read as glowing orbs: a soft spherical
+      // shade plus one specular highlight carries the 3D ball feel.
+      if (lift > .05) {
+        const ball = ctx.createRadialGradient(
+          -iw * .32, cord + inset + ih * .3, iw * .08,
+          0, cord + inset + ih * .5, iw * .85
+        );
+        ball.addColorStop(0, 'rgba(255,246,220,' + .34 * lift + ')');
+        ball.addColorStop(.55, 'rgba(255,236,200,' + .08 * lift + ')');
+        ball.addColorStop(1, 'rgba(6,12,26,' + .42 * lift + ')');
+        ctx.fillStyle = ball;
+        ctx.fillRect(-iw / 2, cord + inset, iw, ih);
+        Night.glint(ctx, -iw * .3, cord + inset + ih * .28, unit * 2.6, Night.pearl, .7 * lift * base, .16);
+      }
+      if (power > .03) {
+        const held = ctx.createRadialGradient(
+          -iw * .32, cord + inset + ih * .3, iw * .06,
+          0, cord + inset + ih * .5, iw * .8
+        );
+        held.addColorStop(0, 'rgba(255,248,228,.30)');
+        held.addColorStop(1, 'rgba(255,248,228,0)');
+        ctx.fillStyle = held;
+        ctx.fillRect(-iw / 2, cord + inset, iw, ih);
+      }
       ctx.restore();
+      // Corner studs keep the golden frame in the tree's jewellery language.
+      for (const corner of [[-1, 0], [1, 0], [-1, 1], [1, 1]])
+        Night.glint(
+          ctx,
+          corner[0] * (width / 2 - unit * 1.4),
+          cord + (corner[1] ? height - unit * 1.6 : unit * 1.6),
+          unit * 2.1,
+          Night.gold,
+          .4 * base,
+          .2
+        );
       ctx.restore();
     }
   }
@@ -4588,6 +4685,7 @@ class HandGestures {
     this.vLast = -Infinity;
     this.vSpent = false;
     this.lastBurst = -Infinity;
+    this.secondOpenUntil = -Infinity;
   }
   // Only the two-finger pose can start a firework. Briefly passing through it
   // while opening a fist is ignored. Relaxing the fingers rearms it.
@@ -4617,7 +4715,7 @@ class HandGestures {
     }
     return true;
   }
-  accept(hand, now, width, height, world) {
+  accept(hand, now, width, height, world, second, secondWorld) {
     // Do not count lost frames towards a sustained gesture.
     if (!hand) {
       if (now-this.lastSeen > 140) {
@@ -4640,8 +4738,26 @@ class HandGestures {
     }
     const dt = now - this.lastSeen;
     this.lastSeen = now;
-    const pose = describePalm(hand, width, height, 0);
-    const spatial = world?.length === 21 ? describePalm(world, 1, 1, 1) : null;
+    // 双手同框时优先跟踪正在捏合的那只手：另一只掌保持张开，
+    // 捏照片不会被手部跟踪的切换吞掉。
+    let primary = hand,
+      primaryWorld = world,
+      other = second || null,
+      otherWorld = secondWorld || null;
+    if (other) {
+      const swapPose = describePalm(other, width, height, 0);
+      const keepPose = describePalm(primary, width, height, 0);
+      if (swapPose.pinch < 0.44 && keepPose.pinch > swapPose.pinch + 0.14) {
+        const swapHand = other,
+          swapWorld = otherWorld;
+        other = primary;
+        otherWorld = primaryWorld;
+        primary = swapHand;
+        primaryWorld = swapWorld;
+      }
+    }
+    const pose = describePalm(primary, width, height, 0);
+    const spatial = primaryWorld?.length === 21 ? describePalm(primaryWorld, 1, 1, 1) : null;
     const ratio = spatial
       ? Night.mix(pose.pinch, Night.clamp(spatial.pinch, pose.pinch - 0.2, pose.pinch + 0.2), 0.36)
       : pose.pinch;
@@ -4649,11 +4765,26 @@ class HandGestures {
       x: Night.clamp((0.9 - p.x) / 0.8, 0.012, 0.988),
       y: Night.clamp((p.y - 0.075) / 0.81, 0.018, 0.975),
     });
-    const thumb = hand[4],
-      index = hand[8],
+    const thumb = primary[4],
+      index = primary[8],
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     const palm = map(pose.middle);
+    // 双手张开：另一只手摊开（未捏、非拳）时短暂保持，捏合改抓照片卡片。
+    if (other) {
+      const otherPose = describePalm(other, width, height, 0);
+      const otherSpatial = otherWorld?.length === 21 ? describePalm(otherWorld, 1, 1, 1) : null;
+      const otherRatio = otherSpatial
+        ? Night.mix(
+            otherPose.pinch,
+            Night.clamp(otherSpatial.pinch, otherPose.pinch - 0.2, otherPose.pinch + 0.2),
+            0.36
+          )
+        : otherPose.pinch;
+      const otherExtended = Math.max(otherPose.extended, otherSpatial?.extended || 0);
+      if (otherRatio > 0.58 && otherExtended >= 3) this.secondOpenUntil = now + 460;
+    }
+    const secondOpen = now < (this.secondOpenUntil || -Infinity);
     // Follow a relaxed pinch as it travels. Only hold the last stable position
     // during the brief opening of the fingers, so the drop stays on target.
     const crown = !!this.cb.placingCrown?.();
@@ -4669,7 +4800,14 @@ class HandGestures {
     const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
     const closed = !pinching && ((pose.folded >= 3 && pose.extended <= 1) ||
       (spatial?.folded >= 3 && pose.extended < 2));
-    const galaxyIntent = !!this.cb.galaxyPose?.(opened && now-this.lastBurst>900, closed, palm, now, pinching);
+    const galaxyIntent = !!this.cb.galaxyPose?.(
+      opened && now - this.lastBurst > 900,
+      closed,
+      palm,
+      now,
+      pinching,
+      secondOpen
+    );
     const fireIntent = this.updateVictory(!galaxyIntent && victory, palm, now);
     const poseIntent = galaxyIntent || fireIntent;
     if (ratio <= (crown ? 0.54 : 0.46) && !poseIntent) {
@@ -4902,7 +5040,9 @@ class HandCamera {
         msg.time,
         this.video.videoWidth,
         this.video.videoHeight,
-        msg.world
+        msg.world,
+        msg.second || null,
+        msg.secondWorld || null
       );
     };
     worker.onerror = () => {
@@ -4971,12 +5111,19 @@ class HandCamera {
         const hand = chooseTrackedHand(result.landmarks, this.lastWrist);
         this.lastWrist = hand ? { x: hand[0].x, y: hand[0].y } : null;
         const index = hand ? result.landmarks.indexOf(hand) : -1;
+        const second =
+          hand && result.landmarks.length > 1
+            ? result.landmarks.find((candidate) => candidate !== hand) || null
+            : null;
+        const secondIndex = second ? result.landmarks.indexOf(second) : -1;
         this.gestures.accept(
           hand,
           now,
           v.videoWidth,
           v.videoHeight,
-          index >= 0 ? result.worldLandmarks?.[index] : null
+          index >= 0 ? result.worldLandmarks?.[index] : null,
+          second,
+          secondIndex >= 0 ? result.worldLandmarks?.[secondIndex] : null
         );
       } catch {
         this.previewOnly();
@@ -5589,6 +5736,7 @@ class ChristmasEve {
     this.photoPending = false;
     this.treePhotos = [];
     this.treePhotoPending = false;
+    this.photoFocus = null;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
     this.music = new WinterMusic();
     this.tone = 'gold';
@@ -5636,10 +5784,10 @@ class ChristmasEve {
         if (!this.galaxy.release('hand')) this.drop('hand');
         this.skyFinger = null;
       },
-      fireEnabled: () => this.phase === 'complete' && !this.expanded && !this.dialog.open && !this.mouse,
+      fireEnabled: () => this.phase === 'complete' && !this.expanded && !this.overlayOpen() && !this.mouse,
       charge: (p) => this.chargeHand(p),
       swipe: (dx) => {
-        if (this.phase !== 'complete' || this.held || this.dialog.open || this.mouse) return;
+        if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.mouse) return;
         this.autoExpandAt = null;
         if (this.expanded) this.turnSky(dx);
         else {
@@ -5647,9 +5795,10 @@ class ChristmasEve {
           this.spin = dx * 5;
         }
       },
-      galaxyPose: (open, closed, p, now, pinching) => this.readPalm(open, closed, p, now, pinching),
+      galaxyPose: (open, closed, p, now, pinching, secondOpen) =>
+        this.readPalm(open, closed, p, now, pinching, secondOpen),
       burst: (p) => {
-        if (this.phase !== 'complete' || this.held || this.dialog.open || this.expanded) return;
+        if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.expanded) return;
         if (this.inTree(p.x * this.w, p.y * this.h)) return;
         this.autoExpandAt = null;
         this.fire(p.x, p.y);
@@ -5657,6 +5806,7 @@ class ChristmasEve {
       },
     });
     this.dialog = this.el('greeting');
+    this.board = this.el('photo-board');
     this.controls = this.el('objects');
     this.buildItems();
     this.example = this.el('sky-example');
@@ -5905,6 +6055,16 @@ class ChristmasEve {
       if (this.phase === 'complete') this.beginFormation();
     });
     this.el('hang-photo').addEventListener('click', () => {
+      if (this.phase !== 'complete') return;
+      this.updatePhotoBoard();
+      this.board.showModal();
+    });
+    this.el('close-photo-board').addEventListener('click', () => this.board.close());
+    this.board.addEventListener('close', () => {
+      this.photoFocus = null;
+      this.save();
+    });
+    this.el('add-tree-photo').addEventListener('click', () => {
       if (this.treePhotoPending) return;
       const room = treePhotoSpots.length - this.treePhotos.length;
       if (room <= 0) {
@@ -5913,13 +6073,14 @@ class ChristmasEve {
       }
       this.el('tree-photos').click();
     });
-    this.el('unhang-photo').addEventListener('click', () => {
+    this.el('clear-tree-photos').addEventListener('click', () => {
       if (this.treePhotoPending || !this.treePhotos.length) return;
-      this.treePhotos.pop();
+      this.treePhotos = [];
       this.scene.setTreePhotos(this.treePhotos);
+      this.updatePhotoBoard();
       this.updateTreePhotoButtons();
       const saved = this.save();
-      this.note(saved ? '已取下一张树上的照片。' : '浏览器未能暂存修改。');
+      this.note(saved ? '已取下全部照片。' : '浏览器未能暂存修改。');
     });
     this.el('tree-photos').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
@@ -5948,6 +6109,7 @@ class ChristmasEve {
       } finally {
         this.treePhotoPending = false;
         this.updateTreePhotoButtons();
+        this.updatePhotoBoard();
         if (added) {
           const saved = this.save();
           this.note(
@@ -6017,7 +6179,7 @@ class ChristmasEve {
       this.music.enable(false);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.expanded && !this.dialog.open) {
+      if (e.key === 'Escape' && this.expanded && !this.overlayOpen()) {
         this.cancelPointer();
         this.setScatter(false);
       } else if (e.key === 'Escape' && this.held) {
@@ -6077,10 +6239,52 @@ class ChristmasEve {
     hang.textContent = this.treePhotoPending
       ? '正在挂照片…'
       : this.treePhotos.length
-        ? this.treePhotos.length >= treePhotoSpots.length ? '相框已挂满' : '再加照片'
+        ? this.treePhotos.length >= treePhotoSpots.length ? '管理照片' : '挂照片'
         : '挂照片';
-    hang.disabled = this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
-    this.el('unhang-photo').hidden = !this.treePhotos.length || this.treePhotoPending;
+    hang.disabled = this.treePhotoPending;
+  }
+  overlayOpen() {
+    return !!(this.dialog.open || this.board.open);
+  }
+  updatePhotoBoard() {
+    const slots = this.el('photo-slots');
+    if (!slots) return;
+    slots.replaceChildren();
+    for (let i = 0; i < treePhotoSpots.length; i++) {
+      const slot = document.createElement('button');
+      slot.type = 'button';
+      if (i < this.treePhotos.length) {
+        slot.className = 'photo-slot filled';
+        const img = document.createElement('img');
+        img.src = this.treePhotos[i];
+        img.alt = '树上照片 ' + (i + 1);
+        slot.append(img);
+        const remove = document.createElement('span');
+        remove.className = 'remove';
+        remove.textContent = '✕';
+        slot.append(remove);
+        slot.setAttribute('aria-label', '取下第 ' + (i + 1) + ' 张照片');
+        slot.addEventListener('click', () => this.removeTreePhoto(i));
+      } else {
+        slot.className = 'photo-slot empty';
+        slot.textContent = '+';
+        slot.setAttribute('aria-label', '上传第 ' + (i + 1) + ' 张照片');
+        slot.addEventListener('click', () => this.el('add-tree-photo').click());
+      }
+      slots.append(slot);
+    }
+    this.el('clear-tree-photos').hidden = !this.treePhotos.length;
+    this.el('add-tree-photo').disabled =
+      this.treePhotoPending || this.treePhotos.length >= treePhotoSpots.length;
+  }
+  removeTreePhoto(index) {
+    if (this.treePhotoPending) return;
+    this.treePhotos.splice(index, 1);
+    this.scene.setTreePhotos(this.treePhotos);
+    this.updatePhotoBoard();
+    this.updateTreePhotoButtons();
+    const saved = this.save();
+    this.note(saved ? '已取下一张照片。' : '浏览器未能暂存修改。');
   }
   photoStatus(text) {
     if (this.dialog.open) this.el('export-status').textContent = text;
@@ -6142,7 +6346,7 @@ class ChristmasEve {
     return true;
   }
   handPoint(p, now) {
-    if (this.dialog.open || this.mouse) return;
+    if (this.overlayOpen() || this.mouse) return;
     const pt = this.position(p);
     if (!this.hand) this.hand = { ...pt };
     this.target = { ...pt, now };
@@ -6177,10 +6381,18 @@ class ChristmasEve {
     } else this.hover = null;
   }
   handGrab(p) {
-    if (this.dialog.open || this.mouse || this.held || this.chargePoint) return false;
+    if (this.overlayOpen() || this.mouse || this.held || this.chargePoint) return false;
     const pt = this.position(p),
       reach = this.handReach();
     if (this.expanded) {
+      // With the other hand held open, a pinch on a photo orb magnifies the
+      // card instead of pulling the starlight tide; readPalm keeps feeding
+      // that focus while it holds. A single-hand pinch always stays the tide.
+      if (
+        (this.photoFocus || this.handsOpen) &&
+        this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
+      )
+        return false;
       this.skyFinger = null;
       this.skySpin = 0;
       this.closeSince = null;
@@ -6208,7 +6420,7 @@ class ChristmasEve {
     );
   }
   turnSky(dx) {
-    if (this.galaxy.tide.held || this.dialog.open) return;
+    if (this.galaxy.tide.held || this.overlayOpen()) return;
     const time = this.now(), step = dx * 2.55;
     const dt = Night.clamp(time - this.skyLast, .014, .075);
     this.skyTurn += step;
@@ -6216,7 +6428,7 @@ class ChristmasEve {
     this.skyLast = time;
   }
   setScatter(open) {
-    if (this.phase !== 'complete' || this.dialog.open) return;
+    if (this.phase !== 'complete' || this.overlayOpen()) return;
     this.galaxy.reset();
     this.skyFinger = null;
     this.skySpin = 0;
@@ -6235,8 +6447,9 @@ class ChristmasEve {
     this.updateGiftOptions();
     this.refreshHint();
   }
-  readPalm(open, closed, p, now, pinching) {
-    if (this.phase !== 'complete' || this.dialog.open || this.mouse || this.held) {
+  readPalm(open, closed, p, now, pinching, secondOpen) {
+    this.handsOpen = !!secondOpen;
+    if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
       if (this.phase !== 'complete' && !this.dialog.open && (open || closed)) {
@@ -6249,6 +6462,28 @@ class ChristmasEve {
       this.palmRest = null;
       this.closeSince = null;
       return false;
+    }
+    // A pinch landing on a photo grabs it. On the tree a single hand can pick
+    // a hanging card. In the star river the pinch stays the original starlight
+    // tug unless the other hand is held open (双手张开); then, and only then,
+    // it grabs a photo orb, sliding to another orb to switch photos.
+    if (pinching && !this.galaxy.tide.held && (!this.expanded || secondOpen || this.photoFocus)) {
+      const pt = this.position(p);
+      const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
+      if (near >= 0) {
+        if (!this.photoFocus) {
+          this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
+          this.note('捏住了照片，松开手指放回。');
+        } else {
+          if (this.photoFocus.i !== near) {
+            this.photoFocus.i = near;
+            this.photoFocus.since = now;
+          }
+          this.photoFocus.seen = now;
+          this.photoFocus.x = Night.mix(this.photoFocus.x, pt.x, .45);
+          this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, .45);
+        }
+      }
     }
     if (this.expanded) {
       if (!closed) {
@@ -6300,7 +6535,7 @@ class ChristmasEve {
       !e.isPrimary ||
       this.galaxy.tide.held ||
       this.held?.source === 'hand' ||
-      this.dialog.open ||
+      this.overlayOpen() ||
       this.phase === 'forming'
     )
       return;
@@ -6640,6 +6875,7 @@ class ChristmasEve {
       ornaments: this.ornaments,
       motion: this.reduced.matches ? 0.2 : 1,
       items: this.items(),
+      photoFocus: this.photoFocus ? { ...this.photoFocus } : null,
       hover: this.keyFocus || this.hover,
       hoverPoint: this.hoverPoint,
       charge: this.chargePoint,
@@ -6684,6 +6920,18 @@ class ChristmasEve {
     }
     this.trail = this.trail.filter((d) => t - d.time < 0.49);
     this.fires = this.fires.filter((f) => t - f.time < f.life);
+    if (this.photoFocus) {
+      const clock = performance.now();
+      const fresh = clock - this.photoFocus.seen < 300;
+      const grow = Night.clamp((clock - this.photoFocus.since) / 300, 0, 1);
+      this.photoFocus.power = Night.mix(this.photoFocus.power, fresh ? Math.min(grow, 1) : 0, 1 - Math.exp(-dt * 11));
+      if (!fresh && this.photoFocus.power < 0.04) {
+        // Keep the release from reading as a fresh open palm, which would
+        // immediately scatter the tree back into the star river.
+        this.nextOpen = Math.max(this.nextOpen, clock + 850);
+        this.photoFocus = null;
+      }
+    }
     if (this.expanded) {
       if (this.reduced.matches || this.galaxy.tide.held || this.dialog.open)
         this.skySpin = 0;

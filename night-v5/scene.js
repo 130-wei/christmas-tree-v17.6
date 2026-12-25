@@ -93,6 +93,17 @@ class SnowScene {
     }));
     this.groundStars = makeGroundStars();
     this.photoTiles = [];
+    this.photoLayout = [];
+    // Photo orbs ride the galaxy's own orbits, so they turn with the sky and
+    // keep their depth perspective instead of fading away.
+    const photoRand = Night.random(47117);
+    this.photoCloud = new Float32Array(treePhotoSpots.length * 4);
+    for (let i = 0; i < treePhotoSpots.length; i++) {
+      this.photoCloud[i * 4] = .17 + .3 * photoRand();
+      this.photoCloud[i * 4 + 1] = i * 1.047 + .7 * photoRand();
+      this.photoCloud[i * 4 + 2] = -.07 + .16 * photoRand();
+      this.photoCloud[i * 4 + 3] = [-.45, .3, 0, -.25, .5, -.1][i % 6];
+    }
     this.streaks = Array.from({ length: 104 }, () => ({
       x: rand(),
       y: rand(),
@@ -377,71 +388,157 @@ class SnowScene {
       tile.img.src = src;
       return tile;
     });
+    this.photoLayout = [];
+  }
+  nearestTreePhoto(x, y, reach) {
+    const layout = this.photoLayout;
+    if (!layout || !layout.length) return -1;
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < layout.length; i++) {
+      const card = layout[i];
+      if (!card) continue;
+      const d = Math.hypot(x - card.x, y - card.y);
+      const hit = Math.max(reach, Math.hypot(card.w, card.h) * .52);
+      if (d < hit && d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
   }
   drawTreePhotos(ctx, b, s) {
     const tiles = this.photoTiles;
     if (!tiles.length) return;
-    const fade = (1 - (s.scatter || 0)) * Night.smooth(.62, .93, s.growth) * (1 - (b.camera?.dive || 0));
-    if (fade <= 0.015) return;
+    const base = Night.smooth(.62, .93, s.growth) * (1 - (b.camera?.dive || 0));
+    if (base <= 0.015) return;
     const { cx, top, tall } = b;
+    const { w, h } = b;
     const unit = Night.clamp(tall / 600, 0.74, 1.52);
-    const width = tall * .078;
-    const height = width * 1.26;
-    const cord = height * .20;
-    const inset = width * .085;
+    const scatter = s.scatter || 0;
+    const lift = Night.smooth(.16, .86, scatter);
+    const cam = lift > 0.001 ? WinterSky.view(b, s) : null;
+    const focus = s.photoFocus || null;
+    this.photoLayout = this.photoLayout || [];
     for (let i = 0; i < Math.min(tiles.length, treePhotoSpots.length); i++) {
       const tile = tiles[i];
-      if (!tile.ready || !tile.img.naturalWidth) continue;
+      if (!tile.ready || !tile.img.naturalWidth) {
+        this.photoLayout[i] = null;
+        continue;
+      }
       const spot = treePhotoSpots[i];
       const radius = (0.019 + 0.323 * spot.l) * tall * (b.xScale || 1) * (b.spread || 1);
-      const bx = cx + spot.s * radius;
-      const by = top + spot.l * tall + radius * .14;
-      const swing = Math.sin(s.time * (.82 + i * .055) + i * 1.9) * .042 + spot.tilt;
+      let bx = cx + spot.s * radius;
+      let by = top + spot.l * tall + radius * .14;
+      let width = tall * .078;
+      if (cam) {
+        const orb = {};
+        WinterSky.project(b, cam, this.photoCloud, i * 4, orb);
+        bx = Night.mix(bx, Night.clamp(orb.x, w * .055, w * .945), lift);
+        by = Night.mix(
+          by,
+          Night.clamp(orb.y, h * .07, h * .87) + Math.sin(s.time * (.55 + i * .07) + i * 2.3) * h * .008,
+          lift
+        );
+        width = Night.mix(width, Math.min(w, h) * .082 * (.82 + .2 * orb.depth), lift);
+      }
+      const height = width * 1.27;
+      const cord = height * .20;
+      const inset = width * .085;
+      const focused = focus && focus.i === i;
+      const power = focused ? focus.power || 0 : 0;
+      const zoom = 1 + 1.55 * power;
+      const handX = (focus && focused ? focus.x - bx : 0) * .34 * power;
+      const handY = (focus && focused ? focus.y - by - height * .55 : 0) * .34 * power;
+      this.photoLayout[i] = { x: bx + handX, y: by + handY + height * .58, w: width * zoom, h: height * zoom };
+      const swing =
+        Math.sin(s.time * (.82 + i * .055) + i * 1.9) * (.042 * (1 - lift) + .014 * lift) + spot.tilt * (1 - lift);
       ctx.save();
-      ctx.translate(bx, by);
+      ctx.translate(bx + handX, by + handY);
       ctx.rotate(swing);
-      ctx.globalAlpha = fade;
-      // A soft halo keeps the card reading as part of the light tree.
+      if (zoom !== 1) ctx.scale(zoom, zoom);
+      ctx.globalAlpha = base;
+      // A warm halo keeps the card reading as part of the light scene,
+      // and grows into a full glow while it rides the star river.
       ctx.globalCompositeOperation = 'lighter';
-      Night.mote(ctx, 0, cord + height * .5, width * 1.5, Night.pearl, .085 * fade);
+      Night.mote(ctx, 0, cord + height * .5, width * (1.55 + .55 * lift), Night.gold, (.10 + .17 * lift + .32 * power) * base);
       ctx.globalCompositeOperation = 'source-over';
-      // Gold cord from the branch down to the card, with a star hanger.
-      ctx.strokeStyle = 'rgba(232,203,143,.9)';
-      ctx.lineWidth = Math.max(1, unit * .9);
-      ctx.beginPath();
-      ctx.moveTo(0, -unit * 2);
-      ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
-      ctx.stroke();
-      Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * fade, .18);
-      // Ivory keepsake card with a polaroid chin.
+      // Gold cord and star hanger, only while the cards hang from branches.
+      if (lift < .98) {
+        ctx.strokeStyle = 'rgba(232,203,143,.9)';
+        ctx.lineWidth = Math.max(1, unit * .9);
+        ctx.beginPath();
+        ctx.moveTo(0, -unit * 2);
+        ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
+        ctx.stroke();
+        Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * base * (1 - lift), .18);
+      }
+      // The keepsake card: warm gold frame with a bright hairline, like the
+      // reference still, photo cover-fit in a rounded inner window.
       ctx.shadowColor = 'rgba(6,12,26,.55)';
       ctx.shadowBlur = unit * 7;
       ctx.shadowOffsetY = unit * 2.2;
       const grad = ctx.createLinearGradient(0, cord, 0, cord + height);
-      grad.addColorStop(0, '#f8f2e3');
-      grad.addColorStop(1, '#e8dec7');
+      grad.addColorStop(0, '#f8f0d8');
+      grad.addColorStop(.72, '#ecd9ae');
+      grad.addColorStop(1, '#cfa96a');
       ctx.fillStyle = grad;
-      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      photoCardPath(ctx, -width / 2, cord, width, height, width * .13);
       ctx.fill();
       ctx.shadowColor = 'transparent';
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
-      ctx.strokeStyle = 'rgba(199,180,141,.85)';
-      ctx.lineWidth = unit * .8;
-      photoCardPath(ctx, -width / 2, cord, width, height, unit * 2.4);
+      ctx.strokeStyle = 'rgba(250,236,200,.95)';
+      ctx.lineWidth = Math.max(1, unit * .62);
+      photoCardPath(ctx, -width / 2, cord, width, height, width * .13);
       ctx.stroke();
       // The photo itself, cover-fit and clipped to the inner window.
       const iw = width - inset * 2;
       const ih = height - inset - height * .17;
       ctx.save();
-      photoCardPath(ctx, -iw / 2, cord + inset, iw, ih, unit * 1.2);
+      photoCardPath(ctx, -iw / 2, cord + inset, iw, ih, width * .07);
       ctx.clip();
       const ar = tile.img.naturalWidth / tile.img.naturalHeight;
       let dw = iw, dh = ih;
       if (ar > iw / ih) dh = iw / ar;
       else dw = ih * ar;
       ctx.drawImage(tile.img, -dw / 2, cord + inset + (ih - dh) / 2, dw, dh);
+      // In the star river the keepsakes read as glowing orbs: a soft spherical
+      // shade plus one specular highlight carries the 3D ball feel.
+      if (lift > .05) {
+        const ball = ctx.createRadialGradient(
+          -iw * .32, cord + inset + ih * .3, iw * .08,
+          0, cord + inset + ih * .5, iw * .85
+        );
+        ball.addColorStop(0, 'rgba(255,246,220,' + .34 * lift + ')');
+        ball.addColorStop(.55, 'rgba(255,236,200,' + .08 * lift + ')');
+        ball.addColorStop(1, 'rgba(6,12,26,' + .42 * lift + ')');
+        ctx.fillStyle = ball;
+        ctx.fillRect(-iw / 2, cord + inset, iw, ih);
+        Night.glint(ctx, -iw * .3, cord + inset + ih * .28, unit * 2.6, Night.pearl, .7 * lift * base, .16);
+      }
+      if (power > .03) {
+        const held = ctx.createRadialGradient(
+          -iw * .32, cord + inset + ih * .3, iw * .06,
+          0, cord + inset + ih * .5, iw * .8
+        );
+        held.addColorStop(0, 'rgba(255,248,228,.30)');
+        held.addColorStop(1, 'rgba(255,248,228,0)');
+        ctx.fillStyle = held;
+        ctx.fillRect(-iw / 2, cord + inset, iw, ih);
+      }
       ctx.restore();
+      // Corner studs keep the golden frame in the tree's jewellery language.
+      for (const corner of [[-1, 0], [1, 0], [-1, 1], [1, 1]])
+        Night.glint(
+          ctx,
+          corner[0] * (width / 2 - unit * 1.4),
+          cord + (corner[1] ? height - unit * 1.6 : unit * 1.6),
+          unit * 2.1,
+          Night.gold,
+          .4 * base,
+          .2
+        );
       ctx.restore();
     }
   }

@@ -1358,3 +1358,95 @@ textarea:focus-visible {
   .galaxy-beacon .orbit,
   .galaxy-shade { transition: none; }
 }
+
+/* Photo board: the video's photo manager, on the site's night palette. */
+#photo-board {
+  width: min(440px, calc(100vw - 40px));
+  max-height: 88dvh;
+  border: 1px solid rgba(216, 197, 157, 0.42);
+  border-radius: 17px;
+  padding: 0;
+  color: #eae9e1;
+  background: #101e29;
+  box-shadow: 0 28px 100px #030a13b3;
+}
+#photo-board::backdrop {
+  background: rgba(3, 10, 18, 0.72);
+  backdrop-filter: blur(8px);
+}
+.photo-board-body {
+  padding: 2px 27px 14px;
+}
+#photo-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 13px;
+}
+.photo-slot {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  padding: 0;
+  border-radius: 11px;
+  border: 1px solid rgba(233, 213, 167, 0.62);
+  background: linear-gradient(160deg, #f7eed6, #cfa96a);
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 236, 200, 0.6),
+    0 10px 26px #030a13a6;
+  cursor: pointer;
+  overflow: hidden;
+  color: #8b7550;
+  font: 400 24px/1 var(--serif);
+}
+.photo-slot.empty {
+  background: rgba(18, 31, 42, 0.92);
+  border: 1px dashed rgba(216, 197, 157, 0.45);
+  color: #d8c59d;
+  box-shadow: none;
+}
+.photo-slot.empty:hover {
+  border-color: rgba(240, 226, 195, 0.8);
+  color: #f0e2c3;
+}
+.photo-slot img {
+  display: block;
+  width: 84%;
+  height: 72%;
+  margin: 7% auto 0;
+  border-radius: 7px;
+  object-fit: cover;
+  background: #0c1723;
+}
+.photo-slot.filled::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 15%;
+  background: linear-gradient(180deg, rgba(217, 191, 138, 0), rgba(200, 168, 103, 0.55));
+  pointer-events: none;
+}
+.photo-slot .remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: rgba(9, 18, 28, 0.82);
+  border: 1px solid rgba(216, 197, 157, 0.55);
+  color: #f0e2c3;
+  font: 400 12px/21px var(--serif);
+  text-align: center;
+  pointer-events: none;
+}
+.photo-board-hint {
+  margin: 13px 0 0;
+  font-size: 11px;
+  line-height: 1.75;
+  color: #b1c0c0;
+}
+#photo-board .exports {
+  padding-bottom: 20px;
+}
