@@ -854,6 +854,16 @@ textarea:focus-visible {
   background-repeat: no-repeat;
 }
 #hand-monitor[data-open='false'] #camera-frame { display: none; }
+#hand-skeleton {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+#hand-monitor[data-live='true'] #hand-skeleton { opacity: 1; }
 #hand-monitor[data-live='true'] #camera {
   position: absolute;
   inset: 0;

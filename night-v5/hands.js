@@ -43,6 +43,15 @@ function describePalm(points, sx, sy, sz) {
   return { victory, orchid, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
 }
 
+const HAND_BONES = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17],
+];
+
 class HandGestures {
   constructor(callbacks) {
     this.cb = callbacks;
@@ -56,6 +65,8 @@ class HandGestures {
     this.downSince = null;
     this.upSince = null;
     this.gripPoint = null;
+    this.trackedPoint = null;
+    this.trackedPalm = null;
     this.previousPalm = null;
     this.vSince = null;
     this.vLast = -Infinity;
@@ -145,12 +156,25 @@ class HandGestures {
     const thumb = primary[4],
       index = primary[8],
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
-    const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
+    let point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     // 兰花指捏照片时，捏点用拇指-中指的接触点（跟着指尖走），
     // 比掌心更贴近用户实际"捏住"相框的位置。
-    const palm = map(pose.orchid
+    let palm = map(pose.orchid
       ? { x: (primary[4].x + primary[12].x) / 2, y: (primary[4].y + primary[12].y) / 2 }
       : pose.middle);
+    const smoothInput = (target, previous) => {
+      if (!previous) return { ...target };
+      const travel = Math.hypot(target.x - previous.x, target.y - previous.y);
+      const alpha = travel > .045 ? .72 : travel > .02 ? .48 : .24;
+      return {
+        x: Night.mix(previous.x, target.x, alpha),
+        y: Night.mix(previous.y, target.y, alpha),
+      };
+    };
+    point = smoothInput(point, this.trackedPoint);
+    palm = smoothInput(palm, this.trackedPalm);
+    this.trackedPoint = { ...point };
+    this.trackedPalm = { ...palm };
     const orchid = !!pose.orchid;
     // 状态切换手势（张掌/握拳）要求手掌完整在画面内：手滑出镜头的
     // 过渡帧会被压成"半握"形状，不能当作散开或收拢的依据。
@@ -225,6 +249,10 @@ class HandCamera {
     this.video = video;
     this.cb = callbacks;
     this.gestures = new HandGestures(callbacks);
+    this.skeletonCanvas = document.getElementById('hand-skeleton');
+    this.skeletonCtx = this.skeletonCanvas?.getContext('2d') || null;
+    this.displayPrimary = null;
+    this.displaySecond = null;
     this.state = 'off';
     this.run = 0;
     this.frameRequest = 0;
@@ -239,6 +267,103 @@ class HandCamera {
       'https://cdn.jsdelivr.net/gh/130-wei/christmas-tree-v17.6@main/vendor/tasks-vision/',
       new URL('./vendor/tasks-vision/', document.baseURI).href,
     ];
+  }
+  renderSkeleton(primary, second) {
+    const canvas = this.skeletonCanvas;
+    const ctx = this.skeletonCtx;
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = canvas.clientWidth || this.video.clientWidth || 192;
+    const ch = canvas.clientHeight || this.video.clientHeight || 125;
+    const pw = Math.max(1, Math.round(cw * dpr));
+    const ph = Math.max(1, Math.round(ch * dpr));
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+    if (!primary) {
+      this.displayPrimary = null;
+      this.displaySecond = null;
+      return;
+    }
+    const smoothHand = (hand, previous) => {
+      if (!hand) return null;
+      if (!previous || previous.length !== hand.length) {
+        return hand.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 }));
+      }
+      const travel = Math.hypot(hand[0].x - previous[0].x, hand[0].y - previous[0].y);
+      const alpha = travel > .04 ? .68 : travel > .018 ? .45 : .22;
+      return hand.map((p, i) => ({
+        x: Night.mix(previous[i].x, p.x, alpha),
+        y: Night.mix(previous[i].y, p.y, alpha),
+        z: Night.mix(previous[i].z || 0, p.z || 0, alpha),
+      }));
+    };
+    this.displayPrimary = smoothHand(primary, this.displayPrimary);
+    this.displaySecond = smoothHand(second, this.displaySecond);
+
+    const vw = this.video.videoWidth || 640;
+    const vh = this.video.videoHeight || 480;
+    const scale = Math.max(cw / vw, ch / vh);
+    const drawW = vw * scale;
+    const drawH = vh * scale;
+    const dx = (cw - drawW) / 2;
+    const dy = (ch - drawH) / 2;
+    const map = (p) => ({
+      x: cw - (dx + p.x * drawW),
+      y: dy + p.y * drawH,
+    });
+
+    const drawHand = (hand, main) => {
+      if (!hand) return;
+      const pts = hand.map(map);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = main ? 'rgba(72, 255, 142, .94)' : 'rgba(88, 220, 255, .78)';
+      ctx.lineWidth = main ? 2.3 : 1.9;
+      ctx.shadowColor = main ? 'rgba(72, 255, 142, .75)' : 'rgba(88, 220, 255, .55)';
+      ctx.shadowBlur = main ? 9 : 6;
+      ctx.beginPath();
+      for (const [a, b] of HAND_BONES) {
+        ctx.moveTo(pts[a].x, pts[a].y);
+        ctx.lineTo(pts[b].x, pts[b].y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < pts.length; i++) {
+        ctx.beginPath();
+        ctx.fillStyle = main ? 'rgba(255, 68, 96, .95)' : 'rgba(255, 150, 160, .85)';
+        ctx.arc(pts[i].x, pts[i].y, i === 0 ? 4.4 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (main) {
+        const pose = describePalm(hand, vw, vh, 0);
+        if (pose.orchid) {
+          const a = pts[4];
+          const b = pts[12];
+          const x = (a.x + b.x) / 2;
+          const y = (a.y + b.y) / 2;
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(255, 214, 120, .96)';
+          ctx.lineWidth = 2.5;
+          ctx.shadowColor = 'rgba(255, 214, 120, .8)';
+          ctx.shadowBlur = 12;
+          ctx.arc(x, y, 10, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          ctx.fillStyle = 'rgba(255, 236, 170, .98)';
+          ctx.arc(x, y, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    };
+    drawHand(this.displayPrimary, true);
+    drawHand(this.displaySecond, false);
   }
   report(state, text) {
     this.state = state;
@@ -373,6 +498,7 @@ class HandCamera {
     this.pending = false;
     this.gestures.reset();
     this.cb.lost();
+    this.renderSkeleton(null, null);
     this.report('preview', '镜头已接通，手势识别暂未就绪。');
   }
   async mainSetup(run) {
@@ -420,6 +546,7 @@ class HandCamera {
         msg.second || null,
         msg.secondWorld || null
       );
+      this.renderSkeleton(msg.landmarks, msg.second || null);
     };
     worker.onerror = () => {
       if (run !== this.run || this.worker !== worker) return;
@@ -501,6 +628,7 @@ class HandCamera {
           second,
           secondIndex >= 0 ? result.worldLandmarks?.[secondIndex] : null
         );
+        this.renderSkeleton(hand, second);
       } catch {
         this.previewOnly();
       }
@@ -521,6 +649,7 @@ class HandCamera {
     this.pending = false;
     this.gestures.reset();
     this.cb.lost();
+    this.renderSkeleton(null, null);
     this.report('off', message);
   }
 }

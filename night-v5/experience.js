@@ -133,15 +133,17 @@ class ChristmasEve {
           ...TreeLetter.unpack(JSON.parse(this.example.textContent)), stage:'complete', crowned:true
         };
       } else {
-        data = JSON.parse(
-          sessionStorage.getItem(this.draftKey) ??
-            sessionStorage.getItem('christmas-eve-light-06') ??
-            sessionStorage.getItem('christmas-eve-light-05') ??
-            sessionStorage.getItem('christmas-eve-light-04') ??
-            sessionStorage.getItem('christmas-eve-light-03') ??
-            sessionStorage.getItem('christmas-eve-light-02') ??
-            'null'
-        );
+        data = freshTree
+          ? null
+          : JSON.parse(
+              sessionStorage.getItem(this.draftKey) ??
+                sessionStorage.getItem('christmas-eve-light-06') ??
+                sessionStorage.getItem('christmas-eve-light-05') ??
+                sessionStorage.getItem('christmas-eve-light-04') ??
+                sessionStorage.getItem('christmas-eve-light-03') ??
+                sessionStorage.getItem('christmas-eve-light-02') ??
+                'null'
+            );
         // A finished tree is remembered per browser, so a fresh tab opens
         // with the lit tree and every gesture ready, like the showcase video.
         if (!data && !freshTree) {
@@ -762,8 +764,10 @@ class ChristmasEve {
             this.photoFocus.since = now;
           }
           this.photoFocus.seen = now;
-          this.photoFocus.x = Night.mix(this.photoFocus.x, pt.x, .45);
-          this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, .45);
+          const travel = Math.hypot(pt.x - this.photoFocus.x, pt.y - this.photoFocus.y);
+          const alpha = travel > this.w * .028 ? .48 : .24;
+          this.photoFocus.x = Night.mix(this.photoFocus.x, pt.x, alpha);
+          this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, alpha);
         }
       }
       else if (now - (this.orchidNoteAt || -Infinity) > 2600) {
@@ -1188,7 +1192,8 @@ class ChristmasEve {
     this.previous = t;
     const h = this.held;
     if (this.hand && this.target) {
-      const f = 1 - Math.exp(-dt * 34);
+      const travel = Math.hypot(this.target.x - this.hand.x, this.target.y - this.hand.y);
+      const f = 1 - Math.exp(-dt * (travel > 18 ? 34 : 15));
       this.hand.x = Night.mix(this.hand.x, this.target.x, f);
       this.hand.y = Night.mix(this.hand.y, this.target.y, f);
     }

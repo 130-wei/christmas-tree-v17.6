@@ -817,8 +817,14 @@ class SnowScene {
       }
     } else if (s.hand) {
       const { x, y } = s.hand;
-      Night.mote(ctx, x, y, s.hover ? 24 : 15, Night.pearl, 0.8);
-      Night.glint(ctx, x, y, s.hover ? 7 : 4.5, Night.pearl, 0.7, 0.24);
+      const r = s.hover ? 34 : 24;
+      Night.mote(ctx, x, y, r, Night.pearl, 0.84);
+      Night.glint(ctx, x, y, s.hover ? 11 : 7.5, Night.pearl, 0.76, 0.26);
+      ctx.beginPath();
+      ctx.strokeStyle = Night.rgba(Night.pearl, 0.40);
+      ctx.lineWidth = 1.3;
+      ctx.arc(x, y, r * .72, 0, Night.tau);
+      ctx.stroke();
     }
     if (s.palmCue) {
       const { x, y, progress } = s.palmCue, u = Night.clamp(progress || 0);
