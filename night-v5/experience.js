@@ -24,6 +24,7 @@ class ChristmasEve {
     this.closeSince = null;
     this.nextOpen = 0;
     this.noCloseUntil = 0;
+    this.orchidNoteAt = 0;
     this.phase = 'gather';
     this.meteors = new MeteorField();
     this.nearMemory = null;
@@ -764,6 +765,12 @@ class ChristmasEve {
           this.photoFocus.x = Night.mix(this.photoFocus.x, pt.x, .45);
           this.photoFocus.y = Night.mix(this.photoFocus.y, pt.y, .45);
         }
+      }
+      else if (now - (this.orchidNoteAt || -Infinity) > 2600) {
+        // 识别到兰花指但附近没有照片时给一句反馈，让用户知道手势
+        // 已经被识别，只是需要把指尖移到相框/光球上。
+        this.orchidNoteAt = now;
+        this.note('已识别兰花指——把指尖移到照片或光球上即可捏住。');
       }
     }
     if (this.expanded) {

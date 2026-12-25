@@ -428,9 +428,20 @@ class SnowScene {
       }
       const spot = treePhotoSpots[i];
       const radius = (0.019 + 0.323 * spot.l) * tall * (b.xScale || 1) * (b.spread || 1);
-      let bx = cx + spot.s * radius;
+      // The cards hang from branch tips in tree space, so they turn with the
+      // tree: the azimuth spins by s.angle and back-side cards hide behind
+      // the cone instead of floating in place while the tree rotates.
+      const azimuth = Math.asin(Night.clamp(spot.s, -0.995, 0.995)) + (s.angle || 0);
+      const depth = Math.cos(azimuth);
+      const facing = Night.smooth(-0.38, 0.16, depth);
+      const draw = base * Night.mix(facing, 1, lift);
+      if (draw <= 0.02) {
+        this.photoLayout[i] = null;
+        continue;
+      }
+      let bx = cx + radius * Math.sin(azimuth);
       let by = top + spot.l * tall + radius * .14;
-      let width = tall * .078;
+      let width = tall * .078 * (0.92 + 0.14 * Night.clamp((depth + 1) * .5));
       if (cam) {
         const orb = {};
         WinterSky.project(b, cam, this.photoCloud, i * 4, orb);
@@ -457,11 +468,11 @@ class SnowScene {
       ctx.translate(bx + handX, by + handY);
       ctx.rotate(swing);
       if (zoom !== 1) ctx.scale(zoom, zoom);
-      ctx.globalAlpha = base;
+      ctx.globalAlpha = draw;
       // A warm halo keeps the card reading as part of the light scene,
       // and grows into a full glow while it rides the star river.
       ctx.globalCompositeOperation = 'lighter';
-      Night.mote(ctx, 0, cord + height * .5, width * (1.55 + .55 * lift), Night.gold, (.10 + .17 * lift + .32 * power) * base);
+      Night.mote(ctx, 0, cord + height * .5, width * (1.55 + .55 * lift), Night.gold, (.10 + .17 * lift + .32 * power) * draw);
       ctx.globalCompositeOperation = 'source-over';
       // Gold cord and star hanger, only while the cards hang from branches.
       if (lift < .98) {
@@ -471,7 +482,7 @@ class SnowScene {
         ctx.moveTo(0, -unit * 2);
         ctx.quadraticCurveTo(unit * 1.3, cord * .55, 0, cord);
         ctx.stroke();
-        Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * base * (1 - lift), .18);
+        Night.glint(ctx, 0, -unit * 2, unit * 3.4, Night.gold, .52 * draw * (1 - lift), .18);
       }
       // The keepsake card: warm gold frame with a bright hairline, like the
       // reference still, photo cover-fit in a rounded inner window.
@@ -515,7 +526,7 @@ class SnowScene {
         ball.addColorStop(1, 'rgba(6,12,26,' + .42 * lift + ')');
         ctx.fillStyle = ball;
         ctx.fillRect(-iw / 2, cord + inset, iw, ih);
-        Night.glint(ctx, -iw * .3, cord + inset + ih * .28, unit * 2.6, Night.pearl, .7 * lift * base, .16);
+        Night.glint(ctx, -iw * .3, cord + inset + ih * .28, unit * 2.6, Night.pearl, .7 * lift * draw, .16);
       }
       if (power > .03) {
         const held = ctx.createRadialGradient(
@@ -536,7 +547,7 @@ class SnowScene {
           cord + (corner[1] ? height - unit * 1.6 : unit * 1.6),
           unit * 2.1,
           Night.gold,
-          .4 * base,
+          .4 * draw,
           .2
         );
       ctx.restore();

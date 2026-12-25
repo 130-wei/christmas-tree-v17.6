@@ -34,10 +34,12 @@ function describePalm(points, sx, sy, sz) {
   }
   const victory = extendedMask === 3 && (foldedMask & 12) === 12 &&
     distance(points[8],points[12]) / scale > .35;
-  // 兰花指：拇指尖与中指尖相触，食指与无名指/小指舒展翘起。
-  // 实测兰花指的拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
-  const orchid = distance(points[4], points[12]) / scale < .32 &&
-    (extendedMask & 1) !== 0 && ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0);
+  // 兰花指：拇指尖与中指尖相触，食指舒展，无名指/小指翘起。
+  // 实拍视频里翘起的手指常带弧度，所以无名指/小指"伸直或未收拢"即可；
+  // 拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
+  const orchid = distance(points[4], points[12]) / scale < .34 &&
+    (extendedMask & 1) !== 0 &&
+    ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0 || (foldedMask & 12) === 0);
   return { victory, orchid, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
 }
 
@@ -144,7 +146,11 @@ class HandGestures {
       index = primary[8],
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
-    const palm = map(pose.middle);
+    // 兰花指捏照片时，捏点用拇指-中指的接触点（跟着指尖走），
+    // 比掌心更贴近用户实际"捏住"相框的位置。
+    const palm = map(pose.orchid
+      ? { x: (primary[4].x + primary[12].x) / 2, y: (primary[4].y + primary[12].y) / 2 }
+      : pose.middle);
     const orchid = !!pose.orchid;
     // 状态切换手势（张掌/握拳）要求手掌完整在画面内：手滑出镜头的
     // 过渡帧会被压成"半握"形状，不能当作散开或收拢的依据。
