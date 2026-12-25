@@ -71,8 +71,8 @@ class ChristmasEve {
           this.spin = dx * 5;
         }
       },
-      galaxyPose: (open, closed, p, now, pinching, secondOpen) =>
-        this.readPalm(open, closed, p, now, pinching, secondOpen),
+      galaxyPose: (open, closed, p, now, pinching, orchid) =>
+        this.readPalm(open, closed, p, now, pinching, orchid),
       burst: (p) => {
         if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.expanded) return;
         if (this.inTree(p.x * this.w, p.y * this.h)) return;
@@ -661,11 +661,11 @@ class ChristmasEve {
     const pt = this.position(p),
       reach = this.handReach();
     if (this.expanded) {
-      // With the other hand held open, a pinch on a photo orb magnifies the
-      // card instead of pulling the starlight tide; readPalm keeps feeding
-      // that focus while it holds. A single-hand pinch always stays the tide.
+      // An orchid pose on a photo orb magnifies the card instead of pulling
+      // the starlight tide; readPalm keeps feeding that focus while it holds.
+      // A single-hand pinch always stays the tide.
       if (
-        (this.photoFocus || this.handsOpen) &&
+        (this.photoFocus || this.orchidPose) &&
         this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
       )
         return false;
@@ -723,8 +723,8 @@ class ChristmasEve {
     this.updateGiftOptions();
     this.refreshHint();
   }
-  readPalm(open, closed, p, now, pinching, secondOpen) {
-    this.handsOpen = !!secondOpen;
+  readPalm(open, closed, p, now, pinching, orchid) {
+    this.orchidPose = !!orchid;
     if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
@@ -739,17 +739,16 @@ class ChristmasEve {
       this.closeSince = null;
       return false;
     }
-    // A pinch landing on a photo grabs it. On the tree a single hand can pick
-    // a hanging card. In the star river the pinch stays the original starlight
-    // tug unless the other hand is held open (双手张开); then, and only then,
-    // it grabs a photo orb, sliding to another orb to switch photos.
-    if (pinching && !this.galaxy.tide.held && (!this.expanded || secondOpen || this.photoFocus)) {
+    // 兰花指捏照片：拇指与中指相扣、食指和无名指/小指舒展翘起。
+    // 树形态与星河中通用：捏住照片光球放大，移向别的光球切换，松手放回。
+    // 普通捏合始终保留原来的「牵起星光」，两者互不打架。
+    if (orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
       const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
-          this.note('捏住了照片，松开手指放回。');
+          this.note('兰花指捏住了照片，松开手指放回。');
         } else {
           if (this.photoFocus.i !== near) {
             this.photoFocus.i = near;

@@ -4664,7 +4664,11 @@ function describePalm(points, sx, sy, sz) {
   }
   const victory = extendedMask === 3 && (foldedMask & 12) === 12 &&
     distance(points[8],points[12]) / scale > .35;
-  return { victory, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
+  // 兰花指：拇指尖与中指尖相触，食指与无名指/小指舒展翘起。
+  // 实测兰花指的拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
+  const orchid = distance(points[4], points[12]) / scale < .32 &&
+    (extendedMask & 1) !== 0 && ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0);
+  return { victory, orchid, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
 }
 
 class HandGestures {
@@ -4685,7 +4689,6 @@ class HandGestures {
     this.vLast = -Infinity;
     this.vSpent = false;
     this.lastBurst = -Infinity;
-    this.secondOpenUntil = -Infinity;
   }
   // Only the two-finger pose can start a firework. Briefly passing through it
   // while opening a fist is ignored. Relaxing the fingers rearms it.
@@ -4738,7 +4741,7 @@ class HandGestures {
     }
     const dt = now - this.lastSeen;
     this.lastSeen = now;
-    // 双手同框时优先跟踪正在捏合的那只手：另一只掌保持张开，
+    // 双手同框时优先跟踪正在做兰花指或捏合的那只手：
     // 捏照片不会被手部跟踪的切换吞掉。
     let primary = hand,
       primaryWorld = world,
@@ -4747,7 +4750,9 @@ class HandGestures {
     if (other) {
       const swapPose = describePalm(other, width, height, 0);
       const keepPose = describePalm(primary, width, height, 0);
-      if (swapPose.pinch < 0.44 && keepPose.pinch > swapPose.pinch + 0.14) {
+      const swapScore = swapPose.orchid ? 2 : swapPose.pinch < 0.44 ? 1 : 0;
+      const keepScore = keepPose.orchid ? 2 : keepPose.pinch < 0.44 ? 1 : 0;
+      if (swapScore > keepScore) {
         const swapHand = other,
           swapWorld = otherWorld;
         other = primary;
@@ -4770,21 +4775,7 @@ class HandGestures {
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     const palm = map(pose.middle);
-    // 双手张开：另一只手摊开（未捏、非拳）时短暂保持，捏合改抓照片卡片。
-    if (other) {
-      const otherPose = describePalm(other, width, height, 0);
-      const otherSpatial = otherWorld?.length === 21 ? describePalm(otherWorld, 1, 1, 1) : null;
-      const otherRatio = otherSpatial
-        ? Night.mix(
-            otherPose.pinch,
-            Night.clamp(otherSpatial.pinch, otherPose.pinch - 0.2, otherPose.pinch + 0.2),
-            0.36
-          )
-        : otherPose.pinch;
-      const otherExtended = Math.max(otherPose.extended, otherSpatial?.extended || 0);
-      if (otherRatio > 0.58 && otherExtended >= 3) this.secondOpenUntil = now + 460;
-    }
-    const secondOpen = now < (this.secondOpenUntil || -Infinity);
+    const orchid = !!pose.orchid;
     // Follow a relaxed pinch as it travels. Only hold the last stable position
     // during the brief opening of the fingers, so the drop stays on target.
     const crown = !!this.cb.placingCrown?.();
@@ -4794,7 +4785,7 @@ class HandGestures {
     this.cb.point(focus, now);
     const victory = ratio > .52 && (pose.victory || (spatial?.victory && pose.extended===2))
       && !(spatial && spatial.extended>=3);
-    const opened = !victory && ratio > .58 && Math.max(pose.extended, spatial?.extended || 0) >= 3;
+    const opened = !victory && !orchid && ratio > .58 && Math.max(pose.extended, spatial?.extended || 0) >= 3;
     // A relaxed pinch often curls the other three fingers. Keep the galaxy
     // open until the index finger also folds into the palm.
     const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
@@ -4806,7 +4797,7 @@ class HandGestures {
       palm,
       now,
       pinching,
-      secondOpen
+      orchid
     );
     const fireIntent = this.updateVictory(!galaxyIntent && victory, palm, now);
     const poseIntent = galaxyIntent || fireIntent;
@@ -5795,8 +5786,8 @@ class ChristmasEve {
           this.spin = dx * 5;
         }
       },
-      galaxyPose: (open, closed, p, now, pinching, secondOpen) =>
-        this.readPalm(open, closed, p, now, pinching, secondOpen),
+      galaxyPose: (open, closed, p, now, pinching, orchid) =>
+        this.readPalm(open, closed, p, now, pinching, orchid),
       burst: (p) => {
         if (this.phase !== 'complete' || this.held || this.overlayOpen() || this.expanded) return;
         if (this.inTree(p.x * this.w, p.y * this.h)) return;
@@ -6385,11 +6376,11 @@ class ChristmasEve {
     const pt = this.position(p),
       reach = this.handReach();
     if (this.expanded) {
-      // With the other hand held open, a pinch on a photo orb magnifies the
-      // card instead of pulling the starlight tide; readPalm keeps feeding
-      // that focus while it holds. A single-hand pinch always stays the tide.
+      // An orchid pose on a photo orb magnifies the card instead of pulling
+      // the starlight tide; readPalm keeps feeding that focus while it holds.
+      // A single-hand pinch always stays the tide.
       if (
-        (this.photoFocus || this.handsOpen) &&
+        (this.photoFocus || this.orchidPose) &&
         this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17) >= 0
       )
         return false;
@@ -6447,8 +6438,8 @@ class ChristmasEve {
     this.updateGiftOptions();
     this.refreshHint();
   }
-  readPalm(open, closed, p, now, pinching, secondOpen) {
-    this.handsOpen = !!secondOpen;
+  readPalm(open, closed, p, now, pinching, orchid) {
+    this.orchidPose = !!orchid;
     if (this.phase !== 'complete' || this.overlayOpen() || this.mouse || this.held) {
       // The galaxy gestures need the finished tree. Instead of staying silent,
       // guide the player to light the tree when they try those poses early.
@@ -6463,17 +6454,16 @@ class ChristmasEve {
       this.closeSince = null;
       return false;
     }
-    // A pinch landing on a photo grabs it. On the tree a single hand can pick
-    // a hanging card. In the star river the pinch stays the original starlight
-    // tug unless the other hand is held open (双手张开); then, and only then,
-    // it grabs a photo orb, sliding to another orb to switch photos.
-    if (pinching && !this.galaxy.tide.held && (!this.expanded || secondOpen || this.photoFocus)) {
+    // 兰花指捏照片：拇指与中指相扣、食指和无名指/小指舒展翘起。
+    // 树形态与星河中通用：捏住照片光球放大，移向别的光球切换，松手放回。
+    // 普通捏合始终保留原来的「牵起星光」，两者互不打架。
+    if (orchid && !this.galaxy.tide.held) {
       const pt = this.position(p);
       const near = this.scene.nearestTreePhoto(pt.x, pt.y, Math.min(this.w, this.h) * .17);
       if (near >= 0) {
         if (!this.photoFocus) {
           this.photoFocus = { i: near, since: now, seen: now, x: pt.x, y: pt.y, power: 0 };
-          this.note('捏住了照片，松开手指放回。');
+          this.note('兰花指捏住了照片，松开手指放回。');
         } else {
           if (this.photoFocus.i !== near) {
             this.photoFocus.i = near;

@@ -34,7 +34,11 @@ function describePalm(points, sx, sy, sz) {
   }
   const victory = extendedMask === 3 && (foldedMask & 12) === 12 &&
     distance(points[8],points[12]) / scale > .35;
-  return { victory, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
+  // 兰花指：拇指尖与中指尖相触，食指与无名指/小指舒展翘起。
+  // 实测兰花指的拇指-食指距离远大于普通捏合，因此不会与「牵起星光」冲突。
+  const orchid = distance(points[4], points[12]) / scale < .32 &&
+    (extendedMask & 1) !== 0 && ((extendedMask & 4) !== 0 || (extendedMask & 8) !== 0);
+  return { victory, orchid, pinch: distance(points[4], points[8]) / scale, folded, extended, indexFolded, spread, middle };
 }
 
 class HandGestures {
@@ -55,7 +59,6 @@ class HandGestures {
     this.vLast = -Infinity;
     this.vSpent = false;
     this.lastBurst = -Infinity;
-    this.secondOpenUntil = -Infinity;
   }
   // Only the two-finger pose can start a firework. Briefly passing through it
   // while opening a fist is ignored. Relaxing the fingers rearms it.
@@ -108,7 +111,7 @@ class HandGestures {
     }
     const dt = now - this.lastSeen;
     this.lastSeen = now;
-    // 双手同框时优先跟踪正在捏合的那只手：另一只掌保持张开，
+    // 双手同框时优先跟踪正在做兰花指或捏合的那只手：
     // 捏照片不会被手部跟踪的切换吞掉。
     let primary = hand,
       primaryWorld = world,
@@ -117,7 +120,9 @@ class HandGestures {
     if (other) {
       const swapPose = describePalm(other, width, height, 0);
       const keepPose = describePalm(primary, width, height, 0);
-      if (swapPose.pinch < 0.44 && keepPose.pinch > swapPose.pinch + 0.14) {
+      const swapScore = swapPose.orchid ? 2 : swapPose.pinch < 0.44 ? 1 : 0;
+      const keepScore = keepPose.orchid ? 2 : keepPose.pinch < 0.44 ? 1 : 0;
+      if (swapScore > keepScore) {
         const swapHand = other,
           swapWorld = otherWorld;
         other = primary;
@@ -140,21 +145,7 @@ class HandGestures {
       weight = (1 - Night.smooth(0.34, 0.77, ratio)) * 0.5;
     const point = map({ x: Night.mix(index.x, thumb.x, weight), y: Night.mix(index.y, thumb.y, weight) });
     const palm = map(pose.middle);
-    // 双手张开：另一只手摊开（未捏、非拳）时短暂保持，捏合改抓照片卡片。
-    if (other) {
-      const otherPose = describePalm(other, width, height, 0);
-      const otherSpatial = otherWorld?.length === 21 ? describePalm(otherWorld, 1, 1, 1) : null;
-      const otherRatio = otherSpatial
-        ? Night.mix(
-            otherPose.pinch,
-            Night.clamp(otherSpatial.pinch, otherPose.pinch - 0.2, otherPose.pinch + 0.2),
-            0.36
-          )
-        : otherPose.pinch;
-      const otherExtended = Math.max(otherPose.extended, otherSpatial?.extended || 0);
-      if (otherRatio > 0.58 && otherExtended >= 3) this.secondOpenUntil = now + 460;
-    }
-    const secondOpen = now < (this.secondOpenUntil || -Infinity);
+    const orchid = !!pose.orchid;
     // Follow a relaxed pinch as it travels. Only hold the last stable position
     // during the brief opening of the fingers, so the drop stays on target.
     const crown = !!this.cb.placingCrown?.();
@@ -164,7 +155,7 @@ class HandGestures {
     this.cb.point(focus, now);
     const victory = ratio > .52 && (pose.victory || (spatial?.victory && pose.extended===2))
       && !(spatial && spatial.extended>=3);
-    const opened = !victory && ratio > .58 && Math.max(pose.extended, spatial?.extended || 0) >= 3;
+    const opened = !victory && !orchid && ratio > .58 && Math.max(pose.extended, spatial?.extended || 0) >= 3;
     // A relaxed pinch often curls the other three fingers. Keep the galaxy
     // open until the index finger also folds into the palm.
     const pinching = ratio < .52 && (!pose.indexFolded || spatial?.indexFolded === false);
@@ -176,7 +167,7 @@ class HandGestures {
       palm,
       now,
       pinching,
-      secondOpen
+      orchid
     );
     const fireIntent = this.updateVictory(!galaxyIntent && victory, palm, now);
     const poseIntent = galaxyIntent || fireIntent;
